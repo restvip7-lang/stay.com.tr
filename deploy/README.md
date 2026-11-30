@@ -111,6 +111,11 @@ Ubuntu 24.04, 2 ядра, 4 ГБ памяти, 40 ГБ диска. Сборка 
   «Продано» берутся из adminer и складываются с ручными отметками админки. Проданные в каталоге не показываются,
   страница по ссылке открывается с плашкой «Продано» и остаётся в sitemap.
 - Проба без записи: `adminer-sync.mjs --probe`; сверка в отдельную папку: `STAY_DATA_DIR=/tmp/x adminer-sync.mjs --test --compare=/home/stay/data/portfolio`.
+- Вебхук: adminer шлёт `POST https://stay.com.tr/api/adminer-webhook` с `Authorization: Bearer <STAY_ADMINER_WEBHOOK_SECRET>`
+  и телом `{"event":"object.updated","object_id":4077,"refno":"P000-004","time":"…"}` (или `{"events":[…]}`, до 500).
+  Сайт отвечает сразу, ID кладёт в `portfolio/webhook-queue.json` и запускает `adminer-sync.mjs --queue`: объект перечитывается
+  из adminer (удалён / черновик / снят — убирается из каталога). Если идёт полная загрузка, очередь дочитывается в её конце.
+  Журнал приёма — `/home/stay/logs/adminer-webhook.log`. Проверка связи: `GET` с тем же ключом. Без ключа (не короче 16 знаков) вебхук выключен (503).
 5. Пока `STAY_OBJECTS_SOURCE=auto`, сайт берёт объекты из снимка, если он есть, а иначе с dev. Когда снимок проверен,
    поставить `STAY_OBJECTS_SOURCE=portfolio` и перезапустить сайт: тогда к dev за объектами сайт не ходит вообще.
 

@@ -752,7 +752,7 @@ if (authed) {
     <script>
       const list = document.querySelector<HTMLElement>('[data-o-list]');
       if (list) {
-        const LABELS: [string, string][] = [['', 'Без ярлыка'], ['sold', 'Продано'], ['reserved', 'Забронировано'], ['urgent', 'Срочно'], ['discount', 'Скидка'], ['new', 'Новинка']];
+        const LABELS: [string, string][] = [['', 'Без ярлыка'], ['sold', 'Продано'], ['hot', 'Горячее предложение'], ['bestseller', 'Хит продаж'], ['firstline', 'Первая линия'], ['reserved', 'Забронировано'], ['urgent', 'Срочно'], ['discount', 'Скидка'], ['new', 'Новинка']];
         const input = document.querySelector<HTMLInputElement>('[data-o-search]')!;
         const count = document.querySelector<HTMLElement>('[data-o-count]')!;
         const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
