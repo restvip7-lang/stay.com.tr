@@ -3,20 +3,76 @@
  * Доми — ИИ-помощник Stay Property, домик с фиолетовой крышей.
  * Спрайт 2×2 (public/mascot/domi-sprites.webp): 0 — исходный, 1 — моргает, 2 и 3 — машет ладонью.
  * animated — дыхание, моргание и приветствие (скрипт ниже); без него — статичный кадр.
+ * WINTER — зимний наряд: шарф (спрайт domi-sprites-winter.webp) и падающие снежинки у живого Доми.
+ * Весной поставить WINTER = false — вернётся обычный Доми.
  */
 interface Props { size?: number; class?: string; animated?: boolean }
 const { size = 96, class: cls, animated = false } = Astro.props;
+const WINTER = true;
+const sprite = WINTER ? '/mascot/domi-sprites-winter.webp' : '/mascot/domi-sprites.webp';
+// Снежинки: [left %, размер px, длительность s, задержка s, раскачка px, вид]
+const flakes: [number, number, number, number, number, string][] = [
+  [8, 11, 6.5, -0.5, 10, '❄'], [22, 6, 5.2, -3.1, -6, ''], [36, 13, 7.4, -5.6, 8, '❄'], [50, 7, 5.8, -1.7, -9, ''],
+  [62, 10, 6.9, -4.2, 7, '❄'], [76, 6, 5.0, -2.4, -7, ''], [88, 12, 7.8, -6.8, -10, '❄'], [30, 5, 4.6, -0.9, 6, ''],
+  [70, 5, 4.9, -3.8, -5, ''], [94, 6, 6.1, -5.0, 8, ''],
+];
 ---
-<span class:list={['domi', animated && 'domi-live', cls]} style={`--domi:${size}px`} data-domi={animated ? '' : undefined} data-frame="0" aria-hidden="true"></span>
+<span class:list={['domi', animated && 'domi-live', cls]} style={`--domi:${size}px;--domi-img:url('${sprite}')`} data-domi={animated ? '' : undefined} data-frame="0" aria-hidden="true">{WINTER && animated && (
+  <span class="domi-smoke"><i></i><i></i><i></i><i></i></span>
+)}</span>
+{WINTER && animated && (
+  <span class="domi-snow" aria-hidden="true">
+    {flakes.map(([l, s, d, dl, sw, ch]) => (
+      <i class:list={[ch ? 'f-star' : 'f-dot']} style={`left:${l}%;--s:${s}px;--d:${d}s;--dl:${dl}s;--sw:${sw}px`}></i>
+    ))}
+  </span>
+)}
 
 <style is:global>
-  .domi { display: block; width: var(--domi); height: var(--domi); background: url('/mascot/domi-sprites.webp') 0 0 / 200% 200% no-repeat; pointer-events: none; }
+  .domi { display: block; width: var(--domi); height: var(--domi); background: var(--domi-img) 0 0 / 200% 200% no-repeat; pointer-events: none; }
   .domi[data-frame="1"] { background-position: 100% 0; }
   .domi[data-frame="2"] { background-position: 0 100%; }
   .domi[data-frame="3"] { background-position: 100% 100%; }
   .domi-live { transform-origin: 50% 95%; animation: domi-breathe 4s ease-in-out infinite; }
   @keyframes domi-breathe { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3px) scale(1.012, 1.018); } }
   @media (prefers-reduced-motion: reduce) { .domi-live { animation: none; } }
+  /* Дымок из трубы (центр трубы ≈ 80% по ширине, верх ≈ 10% по высоте кадра); двигается вместе с Доми. */
+  .domi-live { position: relative; }
+  .domi-smoke { position: absolute; left: 80%; top: 9%; width: 0; height: 0; pointer-events: none; }
+  .domi-smoke i { position: absolute; left: calc(var(--domi) * -0.07); top: calc(var(--domi) * -0.07); width: calc(var(--domi) * 0.14); height: calc(var(--domi) * 0.14);
+    border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff 0, #ebe8f3 45%, #c9c3dd 100%); box-shadow: 0 0 4px #9d94c280;
+    opacity: 0; animation: domi-smoke 3.6s ease-out infinite; }
+  .domi-smoke i:nth-child(2) { animation-delay: .9s; }
+  .domi-smoke i:nth-child(3) { animation-delay: 1.8s; }
+  .domi-smoke i:nth-child(4) { animation-delay: 2.7s; }
+  @keyframes domi-smoke {
+    0% { transform: translate(0, 0) scale(.35); opacity: 0; }
+    12% { opacity: .95; }
+    55% { transform: translate(calc(var(--domi) * .08), calc(var(--domi) * -.22)) scale(.9); opacity: .7; }
+    100% { transform: translate(calc(var(--domi) * .2), calc(var(--domi) * -.42)) scale(1.35); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .domi-smoke { display: none; } }
+  /* Снежинки падают сверху на Доми и тают у его ножек; кнопку не перекрывают (pointer-events: none). */
+  .domi-snow { position: absolute; left: -14px; right: -14px; top: -34px; bottom: 6px; overflow: hidden; pointer-events: none; z-index: 1;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 72%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 72%, transparent 100%); }
+  .domi-snow i { position: absolute; top: 0; display: block; font-style: normal; line-height: 1; will-change: transform;
+    animation: domi-snow-fall var(--d) linear var(--dl) infinite; }
+  .domi-snow .f-star { width: var(--s); height: var(--s); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238fa9e0' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5'/%3E%3C/svg%3E") center / contain no-repeat; filter: drop-shadow(0 0 1px #fff); }
+  .domi-snow .f-dot { width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0, #dbe6fb 55%, #a9bfe9 100%); box-shadow: 0 0 2px #8fa9e080; }
+  @keyframes domi-snow-fall {
+    0% { transform: translate3d(0, 0, 0) rotate(0); }
+    25% { transform: translate3d(var(--sw), 38px, 0) rotate(90deg); }
+    50% { transform: translate3d(0, 76px, 0) rotate(180deg); }
+    75% { transform: translate3d(calc(var(--sw) * -1), 114px, 0) rotate(270deg); }
+    100% { transform: translate3d(0, 152px, 0) rotate(360deg); }
+  }
+  @media (max-width: 560px) { .domi-snow { left: -8px; right: -8px; top: -24px; } .domi-snow i { animation-name: domi-snow-fall-sm; } }
+  @keyframes domi-snow-fall-sm {
+    0% { transform: translate3d(0, 0, 0) rotate(0); }
+    50% { transform: translate3d(var(--sw), 56px, 0) rotate(180deg); }
+    100% { transform: translate3d(0, 112px, 0) rotate(360deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { .domi-snow { display: none; } }
 </style>
 
 <script>
@@ -53,6 +109,6 @@ const { size = 96, class: cls, animated = false } = Astro.props;
     });
     const img = new Image();
     img.onload = () => { start(); window.setTimeout(wave, 700); };
-    img.src = '/mascot/domi-sprites.webp';
+    img.src = getComputedStyle(els[0]).getPropertyValue('--domi-img').slice(5, -2) || '/mascot/domi-sprites.webp';
   }
 </script>
