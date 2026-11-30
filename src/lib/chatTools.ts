@@ -2,6 +2,7 @@
  * Инструменты ИИ-помощника: поиск по нашей базе. Описания общие для Claude и GPT.
  * Результаты короткие — только то, что нужно для ответа и карточек в чате.
  */
+import { thumbSrc } from './imgUrl';
 import { getComplex, getFacets, getListing, getProjects, searchListings, type Listing, type Project } from './api';
 import services from '../content/data/services.json';
 import { site } from './site';
@@ -134,7 +135,7 @@ export async function listingCard(x: Listing, lang: Lang = 'ru'): Promise<ChatCa
     title,
     subtitle: it ? placeL(lang, url, [x.area, x.city].filter(Boolean).join(', ')) : [x.rooms, x.totalArea ? `${x.totalArea} ${CARD_WORDS[lang].m2}` : null, lang === 'ru' ? [x.area, x.city].filter(Boolean).join(', ') : placeL(lang, url, [x.area, x.city].filter(Boolean).join(', '))].filter(Boolean).join(' · '),
     price: eurL(lang, x.price),
-    image: x.image,
+    image: thumbSrc(x.image),
     url,
     prive: x.isPrivate,
     facts: {
@@ -157,7 +158,7 @@ export async function projectCard(p: Project, lang: Lang = 'ru'): Promise<ChatCa
     title: p.title.trim(),
     subtitle: lang === 'ru' ? place : placeL(lang, url, place),
     price: p.priceFrom ? `${CARD_WORDS[lang].from} ${eurL(lang, p.priceFrom)}` : CARD_WORDS[lang].onRequest,
-    image: p.image,
+    image: thumbSrc(p.image),
     url,
     prive: p.isPrivate,
     facts: { place: lang === 'ru' ? place : placeL(lang, url, place), rooms: p.rooms.length ? p.rooms.join(', ') : undefined, price: p.priceFrom || undefined, from: true },
