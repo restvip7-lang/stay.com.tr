@@ -10,6 +10,8 @@
  *                                                                            # (для сверки в отдельную папку STAY_DATA_DIR)
  *   ... --cron                                                               # запуск по расписанию: пропускается, если выключен в админке
  *   ... --compare=/home/stay/data/portfolio                                  # после загрузки сравнить со снимком Portfolio
+ *   ... --queue                                                              # обновить только объекты из очереди вебхука
+ *                                                                            # (STAY_DATA_DIR/portfolio/webhook-queue.json, её пишет /api/adminer-webhook)
  *
  * Включается на сервере строкой STAY_SYNC_SOURCE=adminer в stay.env: тогда portfolio-sync.mjs (его зовёт cron)
  * передаёт работу сюда. Откат — убрать строку, следующий запуск снова возьмёт Portfolio.
@@ -37,6 +39,7 @@ const TEST = args.has('--test') || PROBE;
 const FULL = args.has('--full') || TEST;
 const LIMIT = Number(arg('limit') || (PROBE ? 20 : 0));
 const COMPARE = arg('compare');
+const QUEUE = args.has('--queue');
 const BASE = (process.env.STAY_ADMINER_BASE || 'https://adminer.stayproperty.com/ws').replace(/\/$/, '');
 const USER = process.env.STAY_ADMINER_USER;
 const PASS = process.env.STAY_ADMINER_PASSWORD;
@@ -444,6 +447,7 @@ async function idMap(prevCards) {
 
 async function main() {
   if (!guardStart({ cron: args.has('--cron'), test: TEST })) return;
+  if (QUEUE) { await fs.mkdir(path.join(OUT, "objects"), { recursive: true }); await processQueue(); return; }
   const t0 = Date.now();
   await fs.mkdir(path.join(OUT, 'objects'), { recursive: true });
   await loadTaxonomies();
@@ -536,6 +540,94 @@ async function main() {
   const warm = await warmTiles(cards).catch((e) => ({ error: e.message }));
   const clean = FULL ? await cleanImgCache({ days: 60 }).catch((e) => ({ error: e.message })) : undefined;
   log(JSON.stringify({ status: 'ok', ...summary, warm, clean }));
+  // События вебхука, пришедшие во время загрузки, могли опоздать к своему объекту — дочитываем их.
+  await processQueue().catch((e) => log(JSON.stringify({ status: 'queue-failed', error: e.message })));
+}
+
+/* ---------- Вебхук: обновить отдельные объекты ---------- */
+
+const QUEUE_FILE = path.join(OUT, 'webhook-queue.json');
+const DELETE_EVENT = /delet|remov|trash|unpublish|удал/i;
+
+/** Забрать очередь целиком (переименованием, чтобы новые события писались уже в новый файл). */
+async function takeQueue() {
+  const work = `${QUEUE_FILE}.${process.pid}.work`;
+  try { await fs.rename(QUEUE_FILE, work); } catch { return {}; }
+  const q = await readJson(work, {});
+  await fs.rm(work, { force: true });
+  return q?.items && typeof q.items === 'object' ? q.items : {};
+}
+
+/**
+ * Очередь вебхука: { items: { "<ID adminer>": { event, refno, at } } }.
+ * Каждый объект перечитываем из adminer и правим снимок: добавлен/изменён — заменяем карточку и описание,
+ * удалён, снят с публикации или стал ЖК — убираем из каталога (страница ответит «объект снят», 410).
+ */
+async function processQueue() {
+  let rounds = 0, total = 0;
+  const report = { updated: 0, removed: 0, skipped: {}, errors: [] };
+  for (;;) {
+    const items = await takeQueue();
+    const ids = Object.keys(items).filter((k) => /^\d{1,12}$/.test(k));
+    if (!ids.length || ++rounds > 50) break;
+    if (!taxBySlug.size) await loadTaxonomies();
+    const t0 = Date.now();
+    const sale = await readJson(path.join(OUT, 'sale.json'), []);
+    const rental = await readJson(path.join(OUT, 'rental.json'), []);
+    const projects = await readJson(path.join(OUT, 'projects.json'), []);
+    const map = await readJson(path.join(OUT, 'id-map.json'), {});
+    const projTitles = new Set(projects.flatMap((p) => [normTitle(p.title), normTitle(p.titleEn)]).filter(Boolean));
+    let cards = [...sale, ...rental];
+    const byAid = new Map(cards.filter((c) => c.adminerId).map((c) => [String(c.adminerId), c]));
+    const changed = [];
+    const drop = async (aid) => {
+      const old = byAid.get(aid);
+      if (!old) return false;
+      cards = cards.filter((c) => c !== old);
+      byAid.delete(aid);
+      await fs.rm(path.join(OUT, 'objects', `${old.id}.json`), { force: true });
+      return true;
+    };
+    await pool(ids, PARALLEL, async (aid) => {
+      const ev = String(items[aid]?.event ?? '');
+      try {
+        if (DELETE_EVENT.test(ev)) { if (await drop(aid)) report.removed++; return; }
+        const r = await readObject({ ID: aid });
+        if (r.project || r.skip) {
+          const why = r.project ? 'ЖК' : r.skip;
+          report.skipped[why] = (report.skipped[why] || 0) + 1;
+          if (await drop(aid)) report.removed++;
+          return;
+        }
+        const ref = normRef(r.card.objectCode);
+        if (/^(DP|RP)\d/.test(ref) && projTitles.has(normTitle(r.card.title))) { report.skipped['дубль ЖК'] = (report.skipped['дубль ЖК'] || 0) + 1; return; }
+        // Номер на сайте: прежний у этого объекта, иначе по refno, иначе номер adminer (как при полной загрузке).
+        const old = byAid.get(aid);
+        let sid = old?.id ?? ((ref && map[ref]) || aid);
+        if (!old && cards.some((c) => String(c.id) === String(sid))) sid = String(10_000_000 + Number(aid));
+        if (ref && !map[ref]) map[ref] = sid;
+        const card = { ...r.card, id: sid, detailUrl: r.card.detailUrl.replace(/\/\d+\?/, `/${sid}?`) };
+        if (old) cards = cards.map((c) => (c === old ? card : c)); else cards.push(card);
+        byAid.set(aid, card);
+        await writeJson(path.join(OUT, 'objects', `${sid}.json`), { ...r.detail, id: sid });
+        changed.push(card);
+        report.updated++;
+      } catch (e) {
+        report.errors.push(`${aid}: ${e.message}`);
+      }
+    });
+    const bySort = (a, b) => Number(b.id) - Number(a.id);
+    await writeJson(path.join(OUT, 'sale.json'), cards.filter((c) => c.operation === 'sale').sort(bySort));
+    await writeJson(path.join(OUT, 'rental.json'), cards.filter((c) => c.operation === 'rental').sort(bySort));
+    await writeJson(path.join(OUT, 'id-map.json'), map);
+    const meta = await readJson(path.join(OUT, 'meta.json'), {});
+    await writeJson(path.join(OUT, 'meta.json'), { ...meta, webhook: { at: new Date().toISOString(), objects: ids.length, ...report, errors: report.errors.length, seconds: Math.round((Date.now() - t0) / 1000) } });
+    total += ids.length;
+  }
+  if (!total) return;
+  const secret = process.env.REVALIDATE_SECRET || process.env.CRON_SECRET;
+  if (secret && !TEST) await fetch(`http://127.0.0.1:${process.env.PORT || 4321}/api/revalidate`, { headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(60_000) }).catch(() => {});
+  log(JSON.stringify({ status: 'ok', webhook: true, objects: total, ...report, errorSamples: report.errors.slice(0, 5), errors: report.errors.length }));
 }
 
 /** Сверка с прежним снимком Portfolio: сколько совпало по refno, чего нет, насколько заполнены поля. */

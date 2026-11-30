@@ -125,6 +125,8 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
 }
 
 let memo: { at: number; items: Item[]; units: Item[] } | null = null;
+/** Забыть список объектов в памяти (вызывает /api/revalidate после загрузки, иначе новое видно только через 5 минут). */
+export function resetCatalog() { memo = null; }
 
 /** Отметки админки поверх базы: скрытые убираем, ярлык и закрепление проставляем. */
 const marked = new WeakMap<Item[], { marks: Marks; priveKey: string; all: Item[]; shown: Item[]; visible: Item[] }>();
