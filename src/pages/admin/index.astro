@@ -14,6 +14,7 @@ import { getPartners, CATEGORIES, CATEGORY_LABEL } from '../../lib/sclub';
 import AdminPlans from '../../components/AdminPlans.astro';
 import AdminProjectPages from '../../components/AdminProjectPages.astro';
 import AdminPrive from '../../components/AdminPrive.astro';
+import AdminTeam from '../../components/AdminTeam.astro';
 import AdminSync from '../../components/AdminSync.astro';
 
 export const prerender = false;
@@ -331,6 +332,8 @@ if (authed) {
           </div>
         </section>
         </>)}
+
+        {can('home') && <AdminTeam />}
 
         {can('projects') && <AdminProjectPages />}
 

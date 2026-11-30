@@ -9,14 +9,16 @@ import Breadcrumbs from '../../../components/Breadcrumbs.astro';
 import LeadSection from '../../../components/LeadSection.astro';
 import { isLang } from '../../../i18n/config';
 import { t } from '../../../i18n/ui';
-import { OFFICES, EDITORIAL, SPEAKS, langNames, type Member } from '../../../content/company';
+import { EDITORIAL, SPEAKS, langNames } from '../../../content/company';
+import { getTeam, teamByOffice, tx, type TeamMember } from '../../../lib/team';
 import { allLangs } from '../../../lib/page';
 
 const lang = Astro.params.lang;
 if (!isLang(lang)) return Astro.rewrite('/404');
 const d = t(lang);
 const url = `/${lang}/team/`;
-const count = (o: (typeof OFFICES)[number]) => new Set(o.groups.flatMap((g) => g.members.map((m) => m.slug))).size;
+const OFFICES = teamByOffice(await getTeam(), lang);
+const ALL = { ru: 'Все отделы', en: 'All departments', tr: 'Tüm departmanlar', de: 'Alle Abteilungen', sr: 'Sva odeljenja' };
 const ED_TITLE = { ru: 'Редакция блога', en: 'Blog editorial team', tr: 'Blog editörleri', de: 'Blog-Redaktion', sr: 'Redakcija bloga' }[lang];
 ---
 <Base title={`${d.pages.team} — ${d.footer.company}`} description={d.pages.teamLead} alternates={allLangs(url)}>
@@ -24,31 +26,38 @@ const ED_TITLE = { ru: 'Редакция блога', en: 'Blog editorial team',
     <Breadcrumbs items={[{ label: d.home, href: `/${lang}/` }, { label: d.pages.about, href: `/${lang}/about/` }, { label: d.pages.team }]} />
     <h1 class="display h-page-lg mt-6">{d.pages.team}</h1>
     <p class="mt-4 max-w-3xl text-[17px] text-ink/80">{d.pages.teamLead}</p>
-    <nav class="team-nav mt-8 flex gap-2 overflow-x-auto pb-1" aria-label={d.pages.team}>
-      {OFFICES.map((o) => (
-        <a href={`#${o.id}`} class="chip h-10 shrink-0 px-4 font-medium hover:border-accent hover:text-accent">
-          {o.name[lang]} <span class="text-muted">{count(o)}</span>
+    <div class="mt-8 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={d.pages.team}>
+      {OFFICES.map((o, i) => (
+        <a href={`#${o.id}`} role="tab" id={`tab-${o.id}`} aria-controls={o.id} aria-selected={i === 0 ? 'true' : 'false'} data-office-tab={o.id}
+           class="team-tab chip h-11 shrink-0 px-5 text-[15px] font-medium">
+          {o.name} <span class="team-count">{o.count}</span>
         </a>
       ))}
-    </nav>
+    </div>
   </section>
 
   {OFFICES.map((o) => (
-    <section id={o.id} class="container-x mt-12 scroll-mt-24 md:mt-16">
+    <section id={o.id} role="tabpanel" aria-labelledby={`tab-${o.id}`} data-office={o.id} class="container-x mt-8 scroll-mt-24 md:mt-10">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 class="display h-section">{o.name[lang]}</h2>
-        {o.id === 'main' && <span class="text-muted">{o.city[lang]}</span>}
+        <h2 class="display h-section">{o.name}</h2>
+        {o.city && !o.name.toLowerCase().includes(o.city.slice(0, 4).toLowerCase()) && <span class="text-muted">{o.city}</span>}
       </div>
+      {o.groups.filter((g) => g.name).length > 1 && (
+        <div class="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" data-dept-bar>
+          <button type="button" class="team-dept chip h-9 shrink-0 px-4" data-dept="" aria-pressed="true">{ALL[lang]}</button>
+          {o.groups.filter((g) => g.name).map((g) => <button type="button" class="team-dept chip h-9 shrink-0 px-4" data-dept={g.id} aria-pressed="false">{g.name} <span class="team-count">{g.members.length}</span></button>)}
+        </div>
+      )}
       {o.groups.map((g) => (
-        <div id={g.name[lang] ? `${o.id}-${g.id}` : undefined} class="mt-6 scroll-mt-24">
-          {g.name[lang] && <h3 class="mb-3 text-lg font-medium">{g.name[lang]}</h3>}
+        <div id={g.id ? `${o.id}-${g.id}` : undefined} data-group={g.id} class="mt-6 scroll-mt-24">
+          {g.name && <h3 class="mb-3 text-lg font-medium">{g.name}</h3>}
           <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {g.members.map((m: Member) => (
+            {g.members.map((m: TeamMember) => (
               <li class="card relative flex gap-4 p-4">
-                <div class="size-24 shrink-0 overflow-hidden rounded-2xl bg-lavender-2"><Img src={m.photo} alt={m.name[lang]} class="size-full object-top" sizes="96px" width={192} height={192} /></div>
+                <div class="size-24 shrink-0 overflow-hidden rounded-2xl bg-lavender-2"><Img src={m.photo} alt={tx(m.name, lang)} class="size-full object-top" sizes="96px" width={192} height={192} /></div>
                 <div class="min-w-0 text-[14px]">
-                  <p class="text-base font-medium"><a href={`/${lang}/team/${m.slug}/`} class="after:absolute after:inset-0 hover:text-accent">{m.name[lang]}</a></p>
-                  <p class="mt-1 text-muted">{m.role[lang]}</p>
+                  <p class="text-base font-medium"><a href={`/${lang}/team/${m.slug}/`} class="after:absolute after:inset-0 hover:text-accent">{tx(m.name, lang)}</a></p>
+                  <p class="mt-1 text-muted">{tx(m.role, lang)}</p>
                   {m.langs.length > 0 && <p class="mt-1 text-muted">{SPEAKS[lang]}: {langNames(lang, m.langs)}</p>}
                 </div>
               </li>
@@ -73,3 +82,40 @@ const ED_TITLE = { ru: 'Редакция блога', en: 'Blog editorial team',
   </section>
   <LeadSection context="team" />
 </Base>
+
+<style>
+  .team-tab[aria-selected='true'], .team-dept[aria-pressed='true'] { background: var(--color-accent); color: #fff; border-color: transparent; }
+  .team-tab[aria-selected='true'] .team-count, .team-dept[aria-pressed='true'] .team-count { color: #ffffffb3; }
+  .team-count { color: var(--color-muted, #8a8a99); }
+</style>
+
+<script>
+  /* Вкладки офисов и отделов (Anuar 30.11.2026: «группировать и отображать филиалами»). Без JS видны все разделы.
+     Адрес: #moscow — офис, #main-sales — отдел главного офиса. */
+  const tabs = [...document.querySelectorAll<HTMLAnchorElement>('[data-office-tab]')];
+  const panels = [...document.querySelectorAll<HTMLElement>('[data-office]')];
+  function show(office: string, dept = '', push = false) {
+    if (!panels.some((p) => p.dataset.office === office)) office = panels[0]?.dataset.office ?? '';
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.officeTab === office)));
+    panels.forEach((p) => {
+      p.hidden = p.dataset.office !== office;
+      if (p.hidden) return;
+      const groups = [...p.querySelectorAll<HTMLElement>('[data-group]')];
+      if (!groups.some((g) => g.dataset.group === dept)) dept = '';
+      groups.forEach((g) => { g.hidden = !!dept && g.dataset.group !== dept; });
+      p.querySelectorAll<HTMLButtonElement>('[data-dept]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dept === dept)));
+    });
+    if (push) history.replaceState(null, '', `#${dept ? `${office}-${dept}` : office}`);
+  }
+  function fromHash() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    const p = panels.find((x) => h === x.dataset.office || h.startsWith(`${x.dataset.office}-`));
+    show(p?.dataset.office ?? '', p && h !== p.dataset.office ? h.slice((p.dataset.office ?? '').length + 1) : '');
+  }
+  tabs.forEach((t) => t.addEventListener('click', (e) => { e.preventDefault(); show(t.dataset.officeTab ?? '', '', true); }));
+  document.querySelectorAll<HTMLButtonElement>('[data-dept]').forEach((b) => b.addEventListener('click', () => {
+    show(b.closest<HTMLElement>('[data-office]')?.dataset.office ?? '', b.dataset.dept ?? '', true);
+  }));
+  addEventListener('hashchange', fromHash);
+  fromHash();
+</script>
