@@ -331,6 +331,14 @@ async function readObject(it) {
   const { lat, lng } = coords(meta);
   const video = text(one(meta.video), one(meta.video_url), one(meta.youtube));
   const typeIds = ids('object_type');
+  // Акции (таксономия promotion): 188/463 Горячее предложение, 189/464 Хит продаж, 190/465 Первая линия (у терминов есть дубли).
+  const promoEn = labels('promotion', 'en').join(' ');
+  const promoIds = ids('promotion');
+  const promo = [
+    ...(promoIds.some((x) => [188, 463].includes(x)) || /hot/i.test(promoEn) ? ['hot'] : []),
+    ...(promoIds.some((x) => [189, 464].includes(x)) || /best\s*sell/i.test(promoEn) ? ['bestseller'] : []),
+    ...(promoIds.some((x) => [190, 465].includes(x)) || /first\s*line/i.test(promoEn) ? ['firstline'] : []),
+  ];
 
   if (typeIds.some((t) => PROJECT_TERMS.has(t)) || labels('object_type', 'en').some((s) => /stayproperty/i.test(s))) {
     return { project: { adminerId: String(id), refno, title: tr.ru?.title || tr.en?.title || '', titleEn: tr.en?.title || '', ...flags, city: place.city, area: place.area, lat, lng, video, photos: gallery.length, priceFrom: num(one(meta.price_from)) } };
@@ -374,6 +382,7 @@ async function readObject(it) {
     ...(flags.cit ? { citizenshipOk: true } : {}),
     ...(flags.res ? { residenceOk: true } : {}),
     ...(flags.sold ? { sold: true } : {}),
+    ...(promo.length ? { promo } : {}),
     discount: num(one(meta.discount_rate)) || null,
     imageUrl: gallery[0] || thumb,
     detailUrl: `/${operation}/${id}?source=adminer&language=ru`,

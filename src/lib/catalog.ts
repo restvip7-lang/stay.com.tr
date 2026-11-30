@@ -6,7 +6,7 @@
 import type { Lang } from '../i18n/config';
 import { rawListings, rawUnits, citizenshipIds, getProjects, getComplex, fixImage, type Project, type RawListing } from './api';
 import { resolveGeo, countryBySlug, cityBySlug, districtBySlug, slugify, CITIES, COUNTRIES, NEIGHBOURS } from './geo';
-import { getMarks, type Label, type Marks } from './objectsConfig';
+import { getMarks, PROMO_LABELS, type Label, type Marks } from './objectsConfig';
 import { getHomeConfig } from './homeConfig';
 import { featuresOf, featureDef, featureAllowed, FEATURES, TYPES, DEALS, type Deal, type FeatureSlug, type TypeSlug } from './segments';
 
@@ -107,7 +107,7 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
     ref: x.objectCode ?? null,
     isPrivate: !!x.isPrivate,
     // Продан по базе (relevance = sold) — ярлык «Продано»; ручной ярлык админки ставится поверх.
-    label: x.sold ? 'sold' : null,
+    label: x.sold ? 'sold' : (PROMO_LABELS.find((l) => Array.isArray(x.promo) && x.promo.includes(l)) ?? null),
     image: fixImage(x.imageUrl),
     titleRu: String(x.title || '').trim(),
     complex: x.projectCode ? String(x.projectCode) : null,
