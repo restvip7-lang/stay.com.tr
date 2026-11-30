@@ -204,9 +204,13 @@ function objectTerms(d) {
 
 /* ---------- Разбор объекта ---------- */
 
+/** Миниатюра adminer → открытое крупное фото: /ws/img/700/393b…/thumbnail.jpg → /photo/700/393b….jpg (проверено 30.11.2026). */
+const bigPhoto = (u) => u.replace(/\/ws\/img\/(\d+)\/([0-9a-f]+)\/[a-z0-9_-]+\.(jpe?g|png|webp)(\?.*)?$/i, '/photo/$1/$2.jpg');
+
 function urls(v) {
   const out = [];
   const visit = (x) => {
+    if (typeof x === 'string') x = bigPhoto(x);
     if (typeof x === 'string' && /^https?:\/\//i.test(x) && !x.includes('/ws/') && !x.includes('/states/docs.php') && /\.(jpe?g|png|webp|avif)(\?|$)/i.test(x)) out.push(x);
     else if (Array.isArray(x)) x.forEach(visit);
     else if (x && typeof x === 'object') {
@@ -280,9 +284,10 @@ let firstRaw = true;
 async function getObject(id) {
   const all = [...taxBySlug.values()].join(',');
   const tries = [
-    // featured_image/gallery_images=large: открытые ссылки /photo/<n>/<код>.jpg (~1024 px). Без них API даёт миниатюры /ws/img/…/thumbnail.jpg (300 px).
-    `/objects/get/${id}?i18n=1&object_meta=1&featured_image=large&gallery_images=large&object_terms=${all}`,
-    `/objects/get?object_id=${id}&i18n=true&object_meta=true&featured_image=large&gallery_images=large&object_terms=${all}`,
+    // Фото приходят миниатюрами /ws/img/<n>/<код>/thumbnail.jpg; крупное фото — /photo/<n>/<код>.jpg (см. bigPhoto).
+    // Параметры featured_image/gallery_images=large дают сразу крупные ссылки, но замедляют ответ в разы (полная загрузка > 1 ч).
+    `/objects/get/${id}?i18n=1&object_meta=1&object_terms=${all}`,
+    `/objects/get?object_id=${id}&i18n=true&object_meta=true&object_terms=${all}`,
   ];
   let last;
   for (const p of tries) {
