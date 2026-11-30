@@ -45,6 +45,10 @@ export interface Item {
   /** Ручные отметки админки: бейджи «Гражданство» и «ВНЖ» на фото. */
   citMark?: boolean;
   resMark?: boolean;
+  /** Отметки из базы adminer (stay_object, citizenship, residence_permit) — складываются с ручными отметками админки. */
+  dbOwn?: boolean;
+  dbCit?: boolean;
+  dbRes?: boolean;
 }
 
 const TYPE_MAP: Record<string, TypeSlug> = {
@@ -53,6 +57,12 @@ const TYPE_MAP: Record<string, TypeSlug> = {
   'StayProperty Project': 'apartments', 'Duplex': 'duplexes', 'Penthouse': 'penthouses', 'Villa': 'villas', 'Villa (AE)': 'villas',
   'Townhouse (AE)': 'townhouses', 'Townhouse (inv)': 'townhouses', 'Land': 'land', 'Commercial': 'commercial',
 };
+
+/** Тип по названию справочника, если его нет в TYPE_MAP (у adminer подписи могут отличаться от Portfolio). */
+function typeByName(s: unknown): TypeSlug {
+  const t = String(s ?? '').toLowerCase();
+  return /villa|вилл/.test(t) ? 'villas' : /duplex|дуплекс/.test(t) ? 'duplexes' : /penthouse|пентхаус/.test(t) ? 'penthouses' : /townhouse|таунхаус/.test(t) ? 'townhouses' : /land|земл|участ/.test(t) ? 'land' : /commerc|коммерч|office|shop/.test(t) ? 'commercial' : 'apartments';
+}
 
 function bedrooms(r: string | null): number | null {
   if (!r) return null;
@@ -74,7 +84,7 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
   const city = cityBySlug(geo.city)!;
   // Квартиры проектов: тип по полю базы; проекты вилл (VILLA_PROJECTS, отметка Anuar) — все лоты виллы.
   const villaProject = unit && !!x.projectCode && VILLA_SLUGS.has(slugify(String(x.projectCode)));
-  const type: TypeSlug = unit ? (villaProject || /вилл/i.test(x.objectType || '') ? 'villas' : /дуплекс/i.test(x.objectType || '') ? 'duplexes' : /пентхаус/i.test(x.objectType || '') ? 'penthouses' : 'apartments') : TYPE_MAP[x.propertyType] ?? 'apartments';
+  const type: TypeSlug = unit ? (villaProject || /вилл/i.test(x.objectType || '') ? 'villas' : /дуплекс/i.test(x.objectType || '') ? 'duplexes' : /пентхаус/i.test(x.objectType || '') ? 'penthouses' : 'apartments') : TYPE_MAP[x.propertyType] ?? typeByName(x.propertyType);
   const rooms = x.roomLabel ?? null;
   const it: Item = {
     id: unit ? `u${x.id}` : String(x.id),
@@ -103,6 +113,9 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
     features: [],
     unit,
     citizenship,
+    ...(x.stayObject ? { dbOwn: true } : {}),
+    ...(x.citizenshipOk ? { dbCit: true } : {}),
+    ...(x.residenceOk ? { dbRes: true } : {}),
   };
   it.features = featuresOf({ deal, country: it.country, type, rawType: it.rawType, title: it.titleRu, price: it.price, sea: it.sea, bedrooms: it.bedrooms, unit, citizenship });
   return it;
@@ -126,12 +139,13 @@ async function withMarks(list: Item[]) {
     const m = marks[x.id];
     // PRIVE: квартиры проектов PRIVE (флаг базы) + любой объект с отметкой «PRIVE» в админке (решение Anuar 25.11.2026).
     // «Гражданство» и «ВНЖ» — только ручные отметки (по цене не подходит): из фич убираем расчётные, ставим по отметкам.
-    const cit = !!m?.cit, res = !!m?.res;
+    // С adminer отметки приходят и из базы: показываем, если стоит хоть одна (база или админка).
+    const cit = !!(m?.cit || x.dbCit), res = !!(m?.res || x.dbRes);
     const features = x.features.filter((f) => f !== 'citizenship' && f !== 'residence-permit');
     if (cit && x.deal === 'sale') features.push('citizenship');
     if (res && x.deal === 'sale') features.push('residence-permit');
     // «Объекты Stay»: все квартиры наших проектов (STAY PROJECTS) + объекты с отметкой «Наш объект» в админке.
-    const ourUnit = !!(x.unit && x.complex && OUR_SLUGS.has(slugify(x.complex)));
+    const ourUnit = !!(x.unit && x.complex && OUR_SLUGS.has(slugify(x.complex))) || !!x.dbOwn;
     // Квартира ЖК: PRIVE по списку PRIVE-ЖК из админки (если задан), иначе по флагу базы.
     const basePrive = x.unit && pc.set ? !!x.complex && pc.set.has(x.complex) : x.isPrivate;
     const base = { ...x, features, isPrivate: basePrive || !!m?.prive, citMark: cit, resMark: res, own: ourUnit };

@@ -52,7 +52,10 @@ const PROJECT_TERM = 131;
 const OFFER_SALE = [216];
 const OFFER_RENT = [214, 215];
 
-if (!USER || !PASS || !TOKEN) {
+// Источник объектов — adminer (STAY_SYNC_SOURCE=adminer в stay.env): работу делает scripts/adminer-sync.mjs. Откат — убрать строку.
+const ADMINER = String(process.env.STAY_SYNC_SOURCE || '').toLowerCase() === 'adminer';
+if (ADMINER) await import('./adminer-sync.mjs');
+else if (!USER || !PASS || !TOKEN) {
   console.error('Нет STAY_PORTFOLIO_USER / STAY_PORTFOLIO_PASSWORD / STAY_PORTFOLIO_TOKEN — пропускаю.');
   process.exit(2);
 }
@@ -406,4 +409,4 @@ async function warmTiles(cards) {
   return { ready: Object.keys(next).length, of: srcs.length, warmedNow: ok, failed: fail };
 }
 
-main().catch((e) => { console.error(JSON.stringify({ status: 'failed', error: e.message })); process.exit(1); });
+if (!ADMINER) main().catch((e) => { console.error(JSON.stringify({ status: 'failed', error: e.message })); process.exit(1); });
