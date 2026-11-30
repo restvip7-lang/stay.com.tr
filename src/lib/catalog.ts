@@ -49,6 +49,8 @@ export interface Item {
   dbOwn?: boolean;
   dbCit?: boolean;
   dbRes?: boolean;
+  /** Продан по базе (relevance = sold). */
+  dbSold?: boolean;
 }
 
 const TYPE_MAP: Record<string, TypeSlug> = {
@@ -116,6 +118,7 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
     ...(x.stayObject ? { dbOwn: true } : {}),
     ...(x.citizenshipOk ? { dbCit: true } : {}),
     ...(x.residenceOk ? { dbRes: true } : {}),
+    ...(x.sold ? { dbSold: true } : {}),
   };
   it.features = featuresOf({ deal, country: it.country, type, rawType: it.rawType, title: it.titleRu, price: it.price, sea: it.sea, bedrooms: it.bedrooms, unit, citizenship });
   return it;
@@ -124,7 +127,7 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
 let memo: { at: number; items: Item[]; units: Item[] } | null = null;
 
 /** Отметки админки поверх базы: скрытые убираем, ярлык и закрепление проставляем. */
-const marked = new WeakMap<Item[], { marks: Marks; priveKey: string; all: Item[]; visible: Item[] }>();
+const marked = new WeakMap<Item[], { marks: Marks; priveKey: string; all: Item[]; shown: Item[]; visible: Item[] }>();
 /** PRIVE-ЖК из админки (null — как в базе). Ключ — для пересчёта кэшей при изменении списка. */
 async function priveCodes(): Promise<{ set: Set<string> | null; key: string }> {
   const codes = (await getHomeConfig().catch(() => null))?.prive?.codes ?? null;
@@ -151,10 +154,15 @@ async function withMarks(list: Item[]) {
     const base = { ...x, features, isPrivate: basePrive || !!m?.prive, citMark: cit, resMark: res, own: ourUnit };
     return m ? { ...base, label: m.label ?? base.label ?? null, pinned: !!m.pinned, own: ourUnit || !!m.own } : base;
   });
-  const v = { marks, priveKey: pc.key, all, visible: all.filter((x) => !marks[x.id]?.hidden) };
+  const shown = all.filter((x) => !marks[x.id]?.hidden);
+  // Проданные по базе в каталог не идут (в adminer их почти половина), но страница по старой ссылке открывается с плашкой «Продано».
+  const v = { marks, priveKey: pc.key, all, shown, visible: SOLD_IN_CATALOG ? shown : shown.filter((x) => !x.dbSold) };
   marked.set(list, v);
   return v;
 }
+
+/** Показывать ли проданные по базе объекты в каталоге (false — только по прямой ссылке). */
+const SOLD_IN_CATALOG = false;
 
 /** Все объекты каталога (продажа + аренда из Portfolio), без скрытых в админке. */
 export async function getItems(): Promise<Item[]> {
@@ -270,7 +278,7 @@ export function itemPath(x: Pick<Item, 'id' | 'country' | 'city' | 'district' | 
 export const itemUrl = (lang: Lang, x: Pick<Item, 'id' | 'country' | 'city' | 'district' | 'deal'>) => `/${lang}/${itemPath(x)}`;
 
 export async function findItem(id: string): Promise<Item | null> {
-  const all = id.startsWith('u') ? await getUnits() : await getItems();
+  const all = id.startsWith('u') ? await getUnits() : (await withMarks((await load()).items)).shown;
   return all.find((x) => x.id === id) ?? null;
 }
 
