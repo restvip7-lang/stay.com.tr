@@ -28,7 +28,7 @@ before(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stay-site-'));
   const env = {
     ...process.env, STAY_DATA_DIR: dir, STAY_ADMINER_BASE: mock.base, STAY_ADMINER_USER: 'u', STAY_ADMINER_PASSWORD: 'p', STAY_ADMINER_TOKEN: 'k',
-    STAY_WARM_IMAGES: '0', STAY_SYNC_SOURCE: 'adminer', STAY_ADMINER_WEBHOOK_SECRET: SECRET, REVALIDATE_SECRET: '', CRON_SECRET: '',
+    STAY_WARM_IMAGES: '0', STAY_FX_RATES: '{"USD":1.5}', STAY_SYNC_SOURCE: 'adminer', STAY_ADMINER_WEBHOOK_SECRET: SECRET, REVALIDATE_SECRET: '', CRON_SECRET: '',
   };
   await run(process.execPath, ['scripts/adminer-sync.mjs', '--full'], { env, timeout: 60_000 });
   const port = await freePort();
@@ -66,6 +66,10 @@ test('карточка объекта и проданный объект по п
   const sold = await get('/ru/turkey/alanya/oba/sale/id103');
   assert.equal(sold.status, 200, 'проданный открывается');
   assert.match(sold.text, /продан/i, 'с плашкой «Продано»');
+  const usd = await get('/ru/turkey/alanya/oba/sale/id102');
+  assert.equal(usd.status, 200);
+  assert.match(usd.text, /100[\s\u00a0\u202f]000[\s\u00a0\u202f]*€/, 'цена в евро по курсу');
+  assert.match(usd.text, /150[\s\u00a0\u202f]000 USD/, 'исходная цена в долларах');
 });
 
 test('robots.txt и sitemap (проданный остаётся в sitemap)', async () => {

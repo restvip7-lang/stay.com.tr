@@ -31,6 +31,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { cleanImgCache } from './img-cache-clean.mjs';
 import { guardStart } from './sync-guard.mjs';
+import { loadRates, toEur } from './fx-rates.mjs';
 
 const args = new Set(process.argv.slice(2));
 const arg = (k) => [...args].find((a) => a.startsWith(`--${k}=`))?.split('=').slice(1).join('=') || '';
@@ -348,10 +349,12 @@ async function readObject(it) {
   const operation = /sale|продаж|satılık|satilik/i.test(offer) || offerIds.includes(216) ? 'sale' : /rent|аренд|kiralık|kiralik/i.test(offer) || offerIds.some((x) => [214, 215].includes(x)) ? 'rental' : null;
   if (!operation) return { skip: 'нет типа сделки' };
 
-  const price = num(one(meta.sales_cost)) ?? (operation === 'rental' ? num(one(meta.rent_price_day)) : null);
+  const priceRaw = num(one(meta.sales_cost)) ?? (operation === 'rental' ? num(one(meta.rent_price_day)) : null);
   const totalArea = num(one(meta.area_square));
   const curLabel = ids('currencies').map((t) => label(t, 'en')).find(Boolean) ?? null;
   const currency = currencyOf(one(meta.price_currency) || one(meta.currency) || curLabel);
+  // Сайт считает и показывает цену в евро: пересчитываем по курсу, исходную цену храним рядом.
+  const price = priceRaw ? toEur(priceRaw, currency, RATES) : priceRaw;
   const modified = d.post_modified_gmt || d.post_modified || it.post_modified_gmt || it.post_modified || null;
   const card = {
     id: String(id),
@@ -372,6 +375,7 @@ async function readObject(it) {
     objectType: 'object',
     price,
     currency,
+    ...(priceRaw && currency && currency !== 'EUR' ? { priceOriginal: priceRaw } : {}),
     totalArea,
     distanceToSea: num(one(meta.distance_sea)),
     floor: text(String(one(meta.floor) ?? '')),
@@ -454,8 +458,12 @@ async function idMap(prevCards) {
   return m;
 }
 
+let RATES = { EUR: 1 };
+
 async function main() {
   if (!guardStart({ cron: args.has('--cron'), test: TEST })) return;
+  await fs.mkdir(OUT, { recursive: true });
+  RATES = await loadRates(OUT, log);
   if (QUEUE) { await fs.mkdir(path.join(OUT, "objects"), { recursive: true }); await processQueue(); return; }
   const t0 = Date.now();
   await fs.mkdir(path.join(OUT, 'objects'), { recursive: true });
