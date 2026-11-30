@@ -465,13 +465,13 @@ async function main() {
   if (args.has('--rates') || (args.has('--cron') && !syncEnabled())) {
     if (!guardStart({ cron: false, test: false })) return;
     await fs.mkdir(OUT, { recursive: true });
-    RATES = await loadRates(OUT, log);
+    RATES = await loadRates(OUT, log, { refresh: args.has('--cron') || args.has('--rates') });
     await recalcPrices();
     return;
   }
   if (!guardStart({ cron: args.has('--cron'), test: TEST })) return;
   await fs.mkdir(OUT, { recursive: true });
-  RATES = await loadRates(OUT, log);
+  RATES = await loadRates(OUT, log, { refresh: args.has('--cron') || args.has('--rates') });
   if (QUEUE) { await fs.mkdir(path.join(OUT, "objects"), { recursive: true }); await processQueue(); return; }
   const t0 = Date.now();
   await fs.mkdir(path.join(OUT, 'objects'), { recursive: true });
