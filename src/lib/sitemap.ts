@@ -3,7 +3,7 @@
  * (пороги — как на самих страницах), у каждой — hreflang-альтернативы и lastmod.
  */
 import { LANGS, SITE, HREFLANG, type Lang } from '../i18n/config';
-import { getItems, getUnits, getComplexes, getOurComplexes, filtered, noFilters, catUrl, itemUrl, complexUrl, INDEX_MIN, type Cat } from './catalog';
+import { getItems, getItemsWithSold, getUnits, getComplexes, getOurComplexes, filtered, noFilters, catUrl, itemUrl, complexUrl, INDEX_MIN, type Cat } from './catalog';
 import { ownUrl } from './ownUrl';
 import { TYPES } from './segments';
 import { translatedIds } from './api';
@@ -93,7 +93,8 @@ export async function urlsOf(kind: Kind, lang: Lang): Promise<Url[]> {
   }
   if (kind === 'stay-projects') return ownCatalogUrls(lang);
   if (kind === 'objects') {
-    const items = await getItems();
+    // Проданные тоже: в каталоге их нет, но страница с плашкой «Продано» остаётся в поиске (Anuar 30.11.2026).
+    const items = await getItemsWithSold();
     const ids = async (op: 'sale' | 'rental') => Object.fromEntries(await Promise.all(LANGS.map(async (l) => [l, await translatedIds(op, l).catch(() => new Set<string>())]))) as Record<Lang, Set<string>>;
     const [saleT, rentT] = await Promise.all([ids('sale'), ids('rental')]);
     const out: Url[] = [];

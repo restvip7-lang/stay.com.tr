@@ -169,6 +169,11 @@ export async function getItems(): Promise<Item[]> {
   return (await withMarks((await load()).items)).visible;
 }
 
+/** Объекты вместе с проданными по базе (для sitemap: страницы проданных остаются в поиске). */
+export async function getItemsWithSold(): Promise<Item[]> {
+  return (await withMarks((await load()).items)).shown;
+}
+
 /** Квартиры в проектах Stay (для режима PRIVE, «Гражданство ТР» и страниц ЖК), без скрытых. */
 export async function getUnits(): Promise<Item[]> {
   return (await withMarks((await load()).units)).visible;
