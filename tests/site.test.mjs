@@ -80,6 +80,12 @@ test('robots.txt и sitemap (проданный остаётся в sitemap)', a
   assert.match(objs.text, /id103/);
 });
 
+test('проверка выкладки (smoke из deploy/release.sh) проходит на исправном сайте', async () => {
+  const sh = `source deploy/release.sh; HOST_HDR=127.0.0.1; smoke ${base}`;
+  const { stdout } = await run('bash', ['-c', sh], { timeout: 120_000 });
+  assert.match(stdout, /в каталоге есть объекты/);
+});
+
 test('вебхук: без ключа и с чужим ключом — отказ, с верным — принят', async () => {
   const body = JSON.stringify({ event: 'object.updated', object_id: 101 });
   const h = { 'content-type': 'application/json' };
