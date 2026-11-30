@@ -29,7 +29,7 @@ const T = {
   tg: { ru: 'Написать в Telegram', en: 'Message on Telegram', tr: 'Telegram’dan yazın', de: 'Per Telegram schreiben', sr: 'Pišite na Telegram' }[lang],
   show: { ru: 'Показать менеджера', en: 'Show manager', tr: 'Danışmanı göster', de: 'Ansprechpartner zeigen', sr: 'Prikaži menadžera' }[lang],
 };
-const team = TEAM.filter((m) => m.photo);
+const team = TEAM.filter((m) => m.onCard && m.photo);
 ---
 {team.length > 0 && (
   <section class="card-n p-5" data-managers aria-label={T.title}>

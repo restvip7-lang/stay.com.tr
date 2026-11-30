@@ -1,39 +1,71 @@
 ---
-/** Команда (ТЗ 3.5): менеджеры и редакция блога. */
+/**
+ * Команда (ТЗ 3.5): все сотрудники по офисам и отделам, как на stayproperty.com/about/staff/ (Anuar 30.11.2026),
+ * и редакция блога. Сверху — переход к офису; в главном офисе — отделы.
+ */
 import Base from '../../../layouts/Base.astro';
 import Img from '../../../components/Img.astro';
 import Breadcrumbs from '../../../components/Breadcrumbs.astro';
 import LeadSection from '../../../components/LeadSection.astro';
 import { isLang } from '../../../i18n/config';
 import { t } from '../../../i18n/ui';
-import { TEAM, EDITORIAL, MEMBER_ROLE, SPEAKS, langNames } from '../../../content/company';
+import { OFFICES, EDITORIAL, SPEAKS, langNames, type Member } from '../../../content/company';
 import { allLangs } from '../../../lib/page';
 
 const lang = Astro.params.lang;
 if (!isLang(lang)) return Astro.rewrite('/404');
 const d = t(lang);
 const url = `/${lang}/team/`;
+const count = (o: (typeof OFFICES)[number]) => new Set(o.groups.flatMap((g) => g.members.map((m) => m.slug))).size;
+const ED_TITLE = { ru: 'Редакция блога', en: 'Blog editorial team', tr: 'Blog editörleri', de: 'Blog-Redaktion', sr: 'Redakcija bloga' }[lang];
 ---
 <Base title={`${d.pages.team} — ${d.footer.company}`} description={d.pages.teamLead} alternates={allLangs(url)}>
   <section class="container-x pt-6 md:pt-10">
     <Breadcrumbs items={[{ label: d.home, href: `/${lang}/` }, { label: d.pages.about, href: `/${lang}/about/` }, { label: d.pages.team }]} />
     <h1 class="display h-page-lg mt-6">{d.pages.team}</h1>
     <p class="mt-4 max-w-3xl text-[17px] text-ink/80">{d.pages.teamLead}</p>
-    <ul class="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {TEAM.map((m) => (
-        <li class="card relative flex gap-4 p-4">
-          <div class="size-24 shrink-0 overflow-hidden rounded-2xl bg-lavender-2"><Img src={m.photo} alt={m.name[lang]} class="size-full object-top" /></div>
-          <div class="min-w-0 text-[14px]">
-            <h2 class="text-base font-medium"><a href={`/${lang}/team/${m.slug}/`} class="after:absolute after:inset-0 hover:text-accent">{m.name[lang]}</a></h2>
-            <p class="mt-1 text-muted">{MEMBER_ROLE[lang]}</p>
-            {m.langs.length > 0 && <p class="mt-1 text-muted">{SPEAKS[lang]}: {langNames(lang, m.langs)}</p>}
-          </div>
-        </li>
+    <nav class="team-nav mt-8 flex gap-2 overflow-x-auto pb-1" aria-label={d.pages.team}>
+      {OFFICES.map((o) => (
+        <a href={`#${o.id}`} class="chip h-10 shrink-0 px-4 font-medium hover:border-accent hover:text-accent">
+          {o.name[lang]} <span class="text-muted">{count(o)}</span>
+        </a>
       ))}
+    </nav>
+  </section>
+
+  {OFFICES.map((o) => (
+    <section id={o.id} class="container-x mt-12 scroll-mt-24 md:mt-16">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 class="display h-section">{o.name[lang]}</h2>
+        {o.id === 'main' && <span class="text-muted">{o.city[lang]}</span>}
+      </div>
+      {o.groups.map((g) => (
+        <div id={g.name[lang] ? `${o.id}-${g.id}` : undefined} class="mt-6 scroll-mt-24">
+          {g.name[lang] && <h3 class="mb-3 text-lg font-medium">{g.name[lang]}</h3>}
+          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {g.members.map((m: Member) => (
+              <li class="card relative flex gap-4 p-4">
+                <div class="size-24 shrink-0 overflow-hidden rounded-2xl bg-lavender-2"><Img src={m.photo} alt={m.name[lang]} class="size-full object-top" sizes="96px" width={192} height={192} /></div>
+                <div class="min-w-0 text-[14px]">
+                  <p class="text-base font-medium"><a href={`/${lang}/team/${m.slug}/`} class="after:absolute after:inset-0 hover:text-accent">{m.name[lang]}</a></p>
+                  <p class="mt-1 text-muted">{m.role[lang]}</p>
+                  {m.langs.length > 0 && <p class="mt-1 text-muted">{SPEAKS[lang]}: {langNames(lang, m.langs)}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  ))}
+
+  <section class="container-x mt-12 md:mt-16">
+    <h2 class="display h-section">{ED_TITLE}</h2>
+    <ul class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <li class="card relative flex gap-4 p-4">
         <div class="grid size-24 shrink-0 place-items-center rounded-2xl bg-lavender-2 font-display text-accent">Stay</div>
         <div class="min-w-0 text-[14px]">
-          <h2 class="text-base font-medium"><a href={`/${lang}/team/${EDITORIAL.slug}/`} class="after:absolute after:inset-0 hover:text-accent">{EDITORIAL.name[lang]}</a></h2>
+          <p class="text-base font-medium"><a href={`/${lang}/team/${EDITORIAL.slug}/`} class="after:absolute after:inset-0 hover:text-accent">{EDITORIAL.name[lang]}</a></p>
           <p class="mt-1 text-muted">{d.pages.blog}</p>
         </div>
       </li>
