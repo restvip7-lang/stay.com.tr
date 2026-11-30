@@ -8,6 +8,7 @@
  *   ... --probe                                                              # проба: сырые ответы API + 20 объектов, ничего не пишет
  *   ... --test                                                               # полная загрузка без сброса кэша сайта и картинок
  *                                                                            # (для сверки в отдельную папку STAY_DATA_DIR)
+ *   ... --cron                                                               # запуск по расписанию: пропускается, если выключен в админке
  *   ... --compare=/home/stay/data/portfolio                                  # после загрузки сравнить со снимком Portfolio
  *
  * Включается на сервере строкой STAY_SYNC_SOURCE=adminer в stay.env: тогда portfolio-sync.mjs (его зовёт cron)
@@ -27,6 +28,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { cleanImgCache } from './img-cache-clean.mjs';
+import { guardStart } from './sync-guard.mjs';
 
 const args = new Set(process.argv.slice(2));
 const arg = (k) => [...args].find((a) => a.startsWith(`--${k}=`))?.split('=').slice(1).join('=') || '';
@@ -436,6 +438,7 @@ async function idMap(prevCards) {
 }
 
 async function main() {
+  if (!guardStart({ cron: args.has('--cron'), test: TEST })) return;
   const t0 = Date.now();
   await fs.mkdir(path.join(OUT, 'objects'), { recursive: true });
   await loadTaxonomies();

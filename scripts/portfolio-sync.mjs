@@ -28,6 +28,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { cleanImgCache } from './img-cache-clean.mjs';
+import { guardStart } from './sync-guard.mjs';
 
 const args = new Set(process.argv.slice(2));
 const FULL = args.has('--full');
@@ -291,6 +292,7 @@ async function pool(items, n, fn) {
 }
 
 async function main() {
+  if (!guardStart({ cron: args.has('--cron'), test: !!LIMIT || ONLY_IDS.length > 0 })) return;
   const t0 = Date.now();
   await fs.mkdir(path.join(OUT, 'objects'), { recursive: true });
   await loadTaxonomies();
