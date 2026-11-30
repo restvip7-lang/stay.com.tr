@@ -33,7 +33,7 @@ const ld = m
   <section class="container-x pt-6 md:pt-10">
     <Breadcrumbs items={[{ label: d.home, href: `/${lang}/` }, { label: d.pages.team, href: `/${lang}/team/` }, { label: name }]} />
     <div class="mt-8 grid gap-10 md:grid-cols-[280px_minmax(0,1fr)]">
-      {m ? <div class="aspect-square overflow-hidden rounded-[var(--radius-big)] bg-lavender-2"><Img src={m.photo} alt={name} class="size-full object-top" priority /></div>
+      {m ? <div class="aspect-square overflow-hidden rounded-[var(--radius-big)] bg-white"><Img src={m.photo} alt={name} class="size-full object-top bg-none!" priority /></div>
          : <div class="grid aspect-square place-items-center rounded-[var(--radius-big)] bg-lavender-2 font-display text-4xl text-accent">Stay</div>}
       <div>
         <h1 class="display h-page-lg">{name}</h1>

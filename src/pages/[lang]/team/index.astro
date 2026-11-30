@@ -54,7 +54,7 @@ const ED_TITLE = { ru: 'Редакция блога', en: 'Blog editorial team',
           <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {g.members.map((m: TeamMember) => (
               <li class="card relative flex gap-4 p-4">
-                <div class="size-24 shrink-0 overflow-hidden rounded-2xl bg-lavender-2"><Img src={m.photo} alt={tx(m.name, lang)} class="size-full object-top" sizes="96px" width={192} height={192} /></div>
+                <div class="size-24 shrink-0 overflow-hidden rounded-2xl bg-white"><Img src={m.photo} alt={tx(m.name, lang)} class="size-full object-top bg-none!" sizes="96px" width={192} height={192} /></div>
                 <div class="min-w-0 text-[14px]">
                   <p class="text-base font-medium"><a href={`/${lang}/team/${m.slug}/`} class="after:absolute after:inset-0 hover:text-accent">{tx(m.name, lang)}</a></p>
                   <p class="mt-1 text-muted">{tx(m.role, lang)}</p>
