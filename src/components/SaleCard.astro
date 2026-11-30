@@ -3,6 +3,7 @@
  * Тизер объекта (ТЗ Б.2 п. 4, раздел 10): фото, тип + комнатность, район, площадь, цена, 2–3 чипса-фичи.
  * Вся карточка кликабельна через одну ссылку с полным текстом (её ::after с z-index 1 лежит поверх фото и бейджей, «♡» с z-10 выше); заголовок — h3.
  */
+import { thumbSrc } from '../lib/imgUrl';
 import Img from './Img.astro';
 import Icon from './Icon.astro';
 import type { Item } from '../lib/catalog';
@@ -30,7 +31,7 @@ const sold = x.label === 'sold';
 const price = sold ? d.soldPrice : x.price ? moneyL(lang, x.price) + (x.deal === 'rent' ? d.perMonth : '') : d.priceOnRequest;
 const alt = `${title}${district ? ` — ${district.name[lang]}` : ''}${area ? `, ${area}` : ''} — ${d.photo} 1`;
 const perM2 = !sold && x.price && x.area && x.deal === 'sale' ? `${moneyL(lang, Math.round(x.price / x.area))} ${d.item.perM2}` : '';
-const fav = { id: x.id, url, title, image: x.image, price, meta: place };
+const fav = { id: x.id, url, title, image: thumbSrc(x.image), price, meta: place };
 // ID объекта на карточке (Anuar 26.11.2026): клиент пишет менеджеру «ID 4397», в админке он ищется так же. Выделяется кликом для копирования.
 const idText = `ID ${x.ref ?? x.id}`;
 const H = headingLevel;

@@ -4,6 +4,7 @@
  * описание на языке страницы, галерея, карта района, комплекс, чипсы-ссылки на фича-лендинги,
  * «Купить безопасно», похожие ±20% по цене, форма заявки. Проданный объект — плашка и похожие.
  */
+import { thumbSrc } from '../lib/imgUrl';
 import Base from '../layouts/Base.astro';
 import Breadcrumbs from './Breadcrumbs.astro';
 import Gallery from './Gallery.astro';
@@ -189,7 +190,7 @@ const ld = [
   }),
   ...(vld ? [vld] : []),
 ];
-const fav = { id: x.id, url: self, title: `${tw.one}${x.rooms ? ' ' + x.rooms : ''}`, image: x.image, price, meta: place };
+const fav = { id: x.id, url: self, title: `${tw.one}${x.rooms ? ' ' + x.rooms : ''}`, image: thumbSrc(x.image), price, meta: place };
 const ytId = video?.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/)?.[1] ?? null;
 const mapPoint = complex?.lat && complex?.lng ? { lat: complex.lat, lng: complex.lng } : city.lat && city.lng ? { lat: city.lat, lng: city.lng } : null;
 const ogImage = `/og/item/${x.deal}/${x.id}.jpg?lang=${lang}`;
