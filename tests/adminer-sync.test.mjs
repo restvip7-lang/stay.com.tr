@@ -1,0 +1,106 @@
+/**
+ * Загрузчик adminer на тестовом adminer (tests/fixtures/adminer-mock.mjs), без сети.
+ * Запуск: npm test (или node --test tests/).
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { startAdminerMock } from './fixtures/adminer-mock.mjs';
+
+const run = promisify(execFile);
+const SCRIPT = path.resolve('scripts/adminer-sync.mjs');
+let mock, dir, env;
+
+const read = async (f) => JSON.parse(await fs.readFile(path.join(dir, 'portfolio', f), 'utf8'));
+const sync = (...args) => run(process.execPath, [SCRIPT, ...args], { env, timeout: 60_000 });
+const byRef = async () => {
+  const all = [...(await read('sale.json')), ...(await read('rental.json'))];
+  return Object.fromEntries(all.map((c) => [c.objectCode, c]));
+};
+
+before(async () => {
+  mock = await startAdminerMock();
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stay-adminer-'));
+  env = { ...process.env, STAY_DATA_DIR: dir, STAY_ADMINER_BASE: mock.base, STAY_ADMINER_USER: 'u', STAY_ADMINER_PASSWORD: 'p', STAY_ADMINER_TOKEN: 'k', STAY_WARM_IMAGES: '0', REVALIDATE_SECRET: '', CRON_SECRET: '' };
+  await sync('--full');
+});
+after(async () => { mock?.server.close(); await fs.rm(dir, { recursive: true, force: true }); });
+
+test('полная загрузка: продажа, аренда, ЖК отдельно, пропуски', async () => {
+  const sale = await read('sale.json');
+  const rental = await read('rental.json');
+  const meta = await read('meta.json');
+  assert.deepEqual(sale.map((c) => c.objectCode).sort(), ['RS1', 'X102', 'X103', 'X108']);
+  assert.deepEqual(rental.map((c) => c.objectCode), ['X106']);
+  assert.equal(meta.projects, 1, 'ЖК (P000/DP) — в projects.json, не в каталоге');
+  assert.equal(meta.skipped['не опубликован'], 1);
+  assert.equal(meta.skipped['нет типа сделки'], 1);
+  assert.equal(meta.errors, 0);
+});
+
+test('цена, валюта, отметки базы и акции', async () => {
+  const c = await byRef();
+  assert.equal(c.RS1.price, 100000);
+  assert.equal(c.RS1.currency, 'EUR');
+  assert.equal(c.X102.currency, 'USD');
+  assert.equal(c.RS1.citizenshipOk, true);
+  assert.equal(c.X102.residenceOk, true);
+  assert.equal(c.X102.isPrivate, true);
+  assert.equal(c.X103.sold, true);
+  assert.deepEqual(c.RS1.promo, ['hot']);
+  assert.deepEqual(c.X102.promo, ['bestseller']);
+  assert.equal(c.X108.price, 0);
+});
+
+test('фото: миниатюра adminer превращается в крупное /photo/', async () => {
+  const c = await byRef();
+  assert.equal(c.RS1.imageUrl, 'https://adminer.stayproperty.com/photo/700/a101b.jpg');
+});
+
+test('вебхук: очередь перечитывает только нужные объекты', async () => {
+  mock.state.price101 = 123456;
+  mock.state.extra = [109];
+  const q = { items: { 101: { event: 'object.updated' }, 102: { event: 'object.deleted' }, 109: { event: 'object.created' } } };
+  await fs.writeFile(path.join(dir, 'portfolio', 'webhook-queue.json'), JSON.stringify(q));
+  await sync('--queue');
+  const c = await byRef();
+  assert.equal(c.RS1.price, 123456, 'изменённая цена');
+  assert.equal(c.X102, undefined, 'удалённый объект ушёл');
+  assert.ok(c.X109, 'новый объект появился');
+  await assert.rejects(fs.stat(path.join(dir, 'portfolio', 'webhook-queue.json')), 'очередь разобрана');
+});
+
+test('вебхук: adminer недоступен — события остаются в очереди, каталог не трогается', async () => {
+  const before = await read('sale.json');
+  mock.state.down = true;
+  await fs.writeFile(path.join(dir, 'portfolio', 'webhook-queue.json'), JSON.stringify({ items: { 101: { event: 'object.updated' } } }));
+  await assert.rejects(sync('--queue'));
+  mock.state.down = false;
+  assert.deepEqual(await read('sale.json'), before);
+  assert.ok((await read('webhook-queue.json')).items['101'], 'событие вернулось в очередь');
+  await sync('--queue');
+});
+
+test('вебхук: нечитаемый снимок не перезаписывается пустым', async () => {
+  const f = path.join(dir, 'portfolio', 'sale.json');
+  const good = await fs.readFile(f, 'utf8');
+  await fs.writeFile(f, '{битый');
+  await fs.writeFile(path.join(dir, 'portfolio', 'webhook-queue.json'), JSON.stringify({ items: { 101: { event: 'object.updated' } } }));
+  await assert.rejects(sync('--queue'));
+  assert.equal(await fs.readFile(f, 'utf8'), '{битый');
+  await fs.writeFile(f, good);
+  await sync('--queue');
+});
+
+test('защита: если пришло меньше половины объектов, снимок не заменяется', async () => {
+  const before = await read('sale.json');
+  const big = before.concat(Array.from({ length: 20 }, (_, i) => ({ ...before[0], id: String(900 + i), adminerId: String(900 + i), objectCode: `Z${i}` })));
+  await fs.writeFile(path.join(dir, 'portfolio', 'sale.json'), JSON.stringify(big));
+  await assert.rejects(sync('--full'));
+  assert.equal((await read('sale.json')).length, big.length);
+  await fs.writeFile(path.join(dir, 'portfolio', 'sale.json'), JSON.stringify(before));
+});
