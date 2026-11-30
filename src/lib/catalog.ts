@@ -126,7 +126,8 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
 
 let memo: { at: number; items: Item[]; units: Item[] } | null = null;
 /** Забыть список объектов в памяти (вызывает /api/revalidate после загрузки, иначе новое видно только через 5 минут). */
-export function resetCatalog() { memo = null; }
+let memoGen = 0;
+export function resetCatalog() { memo = null; cxMemo = null; ownMemo = null; memoGen++; }
 
 /** Отметки админки поверх базы: скрытые убираем, ярлык и закрепление проставляем. */
 const marked = new WeakMap<Item[], { marks: Marks; priveKey: string; all: Item[]; shown: Item[]; visible: Item[] }>();
@@ -194,6 +195,7 @@ export async function isHidden(id: string): Promise<boolean> {
 
 async function load() {
   if (memo && Date.now() - memo.at < 5 * 60_000) return memo;
+  const gen = memoGen;
   const [sale, rent, units, cit] = await Promise.all([
     rawListings('sale'),
     rawListings('rental'),
@@ -208,8 +210,10 @@ async function load() {
   // У части квартир в базе не указан город (например, 79 из 86 в Exodus Panorama Istanbul) — берём город и район их ЖК.
   const cxGeo = new Map((await getComplexes().catch(() => [] as Complex[])).map((c) => [slugify(c.code), { city: c.city, district: c.district }]));
   const u = units.map((x) => toItem(x, 'sale', true, cit.has(`u${x.id}`), x.projectCode ? cxGeo.get(slugify(String(x.projectCode))) : undefined)).filter(Boolean) as Item[];
-  memo = { at: Date.now(), items, units: u };
-  return memo;
+  const fresh = { at: Date.now(), items, units: u };
+  // Сброс пришёл, пока собирали список: этот список мог собраться из старых данных — отдаём, но не запоминаем.
+  if (gen === memoGen) memo = fresh;
+  return fresh;
 }
 
 /* ---------- Категории ---------- */
