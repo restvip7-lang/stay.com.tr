@@ -567,6 +567,12 @@ async function takeQueue() {
   return q?.items && typeof q.items === 'object' ? q.items : {};
 }
 
+/** Вернуть события в очередь (не затирая новые, пришедшие за это время). */
+async function requeue(items) {
+  const cur = (await readJson(QUEUE_FILE, {}))?.items ?? {};
+  await writeJson(QUEUE_FILE, { items: { ...items, ...cur } });
+}
+
 /**
  * Очередь вебхука: { items: { "<ID adminer>": { event, refno, at } } }.
  * Каждый объект перечитываем из adminer и правим снимок: добавлен/изменён — заменяем карточку и описание,
@@ -579,16 +585,20 @@ async function processQueue() {
     const items = await takeQueue();
     const ids = Object.keys(items).filter((k) => /^\d{1,12}$/.test(k));
     if (!ids.length || ++rounds > 50) break;
-    if (!taxBySlug.size) await loadTaxonomies();
+    // adminer недоступен (вход, справочники) — события не теряем, вернутся в очередь до следующего запуска.
+    if (!taxBySlug.size) await loadTaxonomies().catch(async (e) => { await requeue(items); throw e; });
     const t0 = Date.now();
-    const sale = await readJson(path.join(OUT, 'sale.json'), []);
-    const rental = await readJson(path.join(OUT, 'rental.json'), []);
+    const sale = await readJson(path.join(OUT, 'sale.json'), null);
+    const rental = await readJson(path.join(OUT, 'rental.json'), null);
+    // Снимок не прочитался — ничего не пишем (иначе каталог перезапишется пустым), события возвращаем в очередь.
+    if (!Array.isArray(sale) || !Array.isArray(rental)) { await requeue(items); throw new Error('снимок sale.json/rental.json не прочитан, очередь сохранена'); }
     const projects = await readJson(path.join(OUT, 'projects.json'), []);
     const map = await readJson(path.join(OUT, 'id-map.json'), {});
     const projTitles = new Set(projects.flatMap((p) => [normTitle(p.title), normTitle(p.titleEn)]).filter(Boolean));
     let cards = [...sale, ...rental];
     const byAid = new Map(cards.filter((c) => c.adminerId).map((c) => [String(c.adminerId), c]));
     const changed = [];
+    const retry = {};
     const drop = async (aid) => {
       const old = byAid.get(aid);
       if (!old) return false;
@@ -623,6 +633,9 @@ async function processQueue() {
         report.updated++;
       } catch (e) {
         report.errors.push(`${aid}: ${e.message}`);
+        // Не прочитался (сбой связи) — вернём в очередь, до 3 попыток; дальше дождётся ночной загрузки.
+        const tries = Number(items[aid]?.tries || 0) + 1;
+        if (tries < 3) retry[aid] = { ...items[aid], tries };
       }
     });
     const bySort = (a, b) => Number(b.id) - Number(a.id);
@@ -632,6 +645,7 @@ async function processQueue() {
     const meta = await readJson(path.join(OUT, 'meta.json'), {});
     await writeJson(path.join(OUT, 'meta.json'), { ...meta, webhook: { at: new Date().toISOString(), objects: ids.length, ...report, errors: report.errors.length, seconds: Math.round((Date.now() - t0) / 1000) } });
     total += ids.length;
+    if (Object.keys(retry).length) { await requeue(retry); await sleep(30_000); }
   }
   if (!total) return;
   const secret = process.env.REVALIDATE_SECRET || process.env.CRON_SECRET;
