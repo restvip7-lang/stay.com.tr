@@ -25,7 +25,7 @@ const byRef = async () => {
 before(async () => {
   mock = await startAdminerMock();
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stay-adminer-'));
-  env = { ...process.env, STAY_DATA_DIR: dir, STAY_ADMINER_BASE: mock.base, STAY_ADMINER_USER: 'u', STAY_ADMINER_PASSWORD: 'p', STAY_ADMINER_TOKEN: 'k', STAY_WARM_IMAGES: '0', REVALIDATE_SECRET: '', CRON_SECRET: '' };
+  env = { ...process.env, STAY_DATA_DIR: dir, STAY_ADMINER_BASE: mock.base, STAY_ADMINER_USER: 'u', STAY_ADMINER_PASSWORD: 'p', STAY_ADMINER_TOKEN: 'k', STAY_WARM_IMAGES: '0', STAY_FX_RATES: '{"USD":1.5}', REVALIDATE_SECRET: '', CRON_SECRET: '' };
   await sync('--full');
 });
 after(async () => { mock?.server.close(); await fs.rm(dir, { recursive: true, force: true }); });
@@ -47,6 +47,9 @@ test('цена, валюта, отметки базы и акции', async () =
   assert.equal(c.RS1.price, 100000);
   assert.equal(c.RS1.currency, 'EUR');
   assert.equal(c.X102.currency, 'USD');
+  assert.equal(c.X102.price, 100000, 'доллары пересчитаны в евро по курсу');
+  assert.equal(c.X102.priceOriginal, 150000, 'исходная цена сохранена');
+  assert.equal(c.RS1.priceOriginal, undefined, 'у евро исходной цены нет');
   assert.equal(c.RS1.citizenshipOk, true);
   assert.equal(c.X102.residenceOk, true);
   assert.equal(c.X102.isPrivate, true);

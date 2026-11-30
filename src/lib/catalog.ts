@@ -21,6 +21,8 @@ export interface Item {
   rooms: string | null;
   bedrooms: number | null;
   price: number | null;
+  /** Цена в валюте объекта, если она не евро (price — уже в евро по курсу на день загрузки). */
+  priceOrig?: { value: number; currency: string };
   area: number | null;
   sea: number | null;
   floor: number | null;
@@ -100,6 +102,7 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
     bedrooms: bedrooms(rooms),
     // Цены выше 100 млн € — ошибка ввода в Portfolio: показываем «Цена по запросу».
     price: (() => { const p = numOrNull(x.price); return p && p < 100_000_000 ? p : null; })(),
+    ...(numOrNull(x.priceOriginal) && x.currency && x.currency !== 'EUR' ? { priceOrig: { value: numOrNull(x.priceOriginal)!, currency: String(x.currency) } } : {}),
     area: numOrNull(x.totalArea),
     sea: numOrNull(x.distanceToSea),
     // Этаж 0 — цокольный (в базе квартир проектов так записан нижний этаж).
