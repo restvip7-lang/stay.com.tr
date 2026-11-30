@@ -14,6 +14,7 @@ import { getPartners, CATEGORIES, CATEGORY_LABEL } from '../../lib/sclub';
 import AdminPlans from '../../components/AdminPlans.astro';
 import AdminProjectPages from '../../components/AdminProjectPages.astro';
 import AdminPrive from '../../components/AdminPrive.astro';
+import AdminSync from '../../components/AdminSync.astro';
 
 export const prerender = false;
 
@@ -257,6 +258,7 @@ if (authed) {
         </>)}
 
         {can('objects') && (<>
+        <AdminSync />
         <section class="card mt-6 p-6" id="objects">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div>

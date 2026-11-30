@@ -1,0 +1,60 @@
+---
+/** Блок «Обновление объектов» в админке: ночная загрузка в 02:00 (МСК) вкл/выкл и «Обновить сейчас». */
+import { syncStatus } from '../lib/syncControl';
+const st = await syncStatus().catch(() => null);
+const SRC = { adminer: 'adminer.stayproperty.com', portfolio: 'Portfolio' };
+---
+<section class="card mt-6 p-6" id="sync" data-sync-box>
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h2 class="text-xl font-medium">Обновление объектов</h2>
+      <p class="mt-1 max-w-3xl text-sm text-muted">
+        Источник: <b>{st ? SRC[st.source] : '—'}</b>. Каждую ночь в 02:00 (МСК) сайт заново загружает все объекты. Выключите, если обновления приходят другим способом (вебхук) или нужно временно заморозить каталог.
+      </p>
+    </div>
+  </div>
+  {st ? (
+    <div class="mt-5 flex flex-wrap items-center gap-x-8 gap-y-4">
+      <label class="flex cursor-pointer items-center gap-3 text-[15px]">
+        <input type="checkbox" data-sync-enabled checked={st.enabled} class="size-5 accent-[#754be9]" />
+        Обновлять каждую ночь в 02:00
+      </label>
+      <button type="button" class="btn btn-ghost" data-sync-run disabled={!!st.running}>Обновить сейчас</button>
+      <span class="text-sm text-muted" data-sync-state></span>
+    </div>
+  ) : <p class="mt-4 text-sm text-muted">Недоступно: загрузка объектов работает только на своём сервере.</p>}
+  <script type="application/json" data-sync-data set:html={JSON.stringify(st).replace(/</g, '\\u003c')} />
+</section>
+
+<script>
+  const box = document.querySelector<HTMLElement>('[data-sync-box]');
+  if (box) {
+    const toggle = box.querySelector<HTMLInputElement>('[data-sync-enabled]');
+    const run = box.querySelector<HTMLButtonElement>('[data-sync-run]');
+    const state = box.querySelector<HTMLElement>('[data-sync-state]');
+    const fmt = (iso: string) => new Date(iso).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    let timer = 0;
+    const show = (s: any, note = '') => {
+      if (!s || !state) return;
+      if (toggle) toggle.checked = !!s.enabled;
+      if (run) run.disabled = !!s.running;
+      const parts = [];
+      if (s.running) parts.push(`Идёт загрузка с ${fmt(s.running.startedAt)}…`);
+      else if (s.last) parts.push(`Последнее обновление ${fmt(s.last.syncedAt)}: продажа ${s.last.sale}, аренда ${s.last.rental}${s.last.errors ? `, ошибок ${s.last.errors}` : ''}`);
+      if (!s.enabled) parts.push('ночное обновление выключено');
+      if (note) parts.unshift(note);
+      state.textContent = parts.join(' · ');
+      clearTimeout(timer);
+      if (s.running) timer = window.setTimeout(refresh, 10_000);
+    };
+    const refresh = async () => show(await (await fetch('/api/admin/sync', { cache: 'no-store' })).json().catch(() => null));
+    const post = async (body: object) => {
+      const r = await fetch('/api/admin/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      show(j.status, j.ok ? '' : j.error || 'Ошибка');
+    };
+    toggle?.addEventListener('change', () => post({ enabled: toggle.checked }));
+    run?.addEventListener('click', () => { run.disabled = true; post({ run: true }); });
+    show(JSON.parse(box.querySelector('[data-sync-data]')?.textContent || 'null'));
+  }
+</script>

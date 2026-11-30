@@ -28,6 +28,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { cleanImgCache } from './img-cache-clean.mjs';
+import { guardStart } from './sync-guard.mjs';
 
 const args = new Set(process.argv.slice(2));
 const FULL = args.has('--full');
@@ -52,7 +53,10 @@ const PROJECT_TERM = 131;
 const OFFER_SALE = [216];
 const OFFER_RENT = [214, 215];
 
-if (!USER || !PASS || !TOKEN) {
+// Источник объектов — adminer (STAY_SYNC_SOURCE=adminer в stay.env): работу делает scripts/adminer-sync.mjs. Откат — убрать строку.
+const ADMINER = String(process.env.STAY_SYNC_SOURCE || '').toLowerCase() === 'adminer';
+if (ADMINER) await import('./adminer-sync.mjs');
+else if (!USER || !PASS || !TOKEN) {
   console.error('Нет STAY_PORTFOLIO_USER / STAY_PORTFOLIO_PASSWORD / STAY_PORTFOLIO_TOKEN — пропускаю.');
   process.exit(2);
 }
@@ -237,6 +241,8 @@ async function readObject(listItem) {
     buildName: null,
     isPrivate: false,
     discount: null,
+    // Поле «Актуальность» (relevance = sold): объект продан — сайт пишет «Продано» вместо цены.
+    ...(String(meta.relevance ?? '').trim().toLowerCase() === 'sold' ? { sold: true } : {}),
     imageUrl: gallery[0] || (typeof meta._thumbnail === 'string' ? meta._thumbnail : null),
     detailUrl: `/${operation}/${id}?source=portfolio&language=ru`,
     langs: LANGS.filter((l) => tr[l]?.title),
@@ -286,6 +292,7 @@ async function pool(items, n, fn) {
 }
 
 async function main() {
+  if (!guardStart({ cron: args.has('--cron'), test: !!LIMIT || ONLY_IDS.length > 0 })) return;
   const t0 = Date.now();
   await fs.mkdir(path.join(OUT, 'objects'), { recursive: true });
   await loadTaxonomies();
@@ -404,4 +411,4 @@ async function warmTiles(cards) {
   return { ready: Object.keys(next).length, of: srcs.length, warmedNow: ok, failed: fail };
 }
 
-main().catch((e) => { console.error(JSON.stringify({ status: 'failed', error: e.message })); process.exit(1); });
+if (!ADMINER) main().catch((e) => { console.error(JSON.stringify({ status: 'failed', error: e.message })); process.exit(1); });
