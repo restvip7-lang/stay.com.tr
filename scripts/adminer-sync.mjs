@@ -278,8 +278,9 @@ let firstRaw = true;
 async function getObject(id) {
   const all = [...taxBySlug.values()].join(',');
   const tries = [
-    `/objects/get/${id}?i18n=1&object_meta=1&object_terms=${all}`,
-    `/objects/get?object_id=${id}&i18n=true&object_meta=true&object_terms=${all}`,
+    // featured_image/gallery_images=large: открытые ссылки /photo/<n>/<код>.jpg (~1024 px). Без них API даёт миниатюры /ws/img/…/thumbnail.jpg (300 px).
+    `/objects/get/${id}?i18n=1&object_meta=1&featured_image=large&gallery_images=large&object_terms=${all}`,
+    `/objects/get?object_id=${id}&i18n=true&object_meta=true&featured_image=large&gallery_images=large&object_terms=${all}`,
   ];
   let last;
   for (const p of tries) {
