@@ -1,7 +1,7 @@
 ---
 /**
  * Доми — ИИ-помощник Stay Property, домик с фиолетовой крышей.
- * Спрайт 2×2 (public/mascot/domi-sprites.webp): 0 — исходный, 1 — моргает, 2 и 3 — машет ладонью.
+ * Спрайт 2×2 (public/mascot/domi-sprites.webp — зимний: снег на крыше и шарф; обычный — domi-sprites-base.webp): 0 — исходный, 1 — моргает, 2 и 3 — машет ладонью.
  * animated — дыхание, моргание и приветствие (скрипт ниже); без него — статичный кадр.
  */
 interface Props { size?: number; class?: string; animated?: boolean }
@@ -10,7 +10,7 @@ const { size = 96, class: cls, animated = false } = Astro.props;
 <span class:list={['domi', animated && 'domi-live', cls]} style={`--domi:${size}px`} data-domi={animated ? '' : undefined} data-frame="0" aria-hidden="true"></span>
 
 <style is:global>
-  .domi { display: block; width: var(--domi); height: var(--domi); background: url('/mascot/domi-sprites.webp') 0 0 / 200% 200% no-repeat; pointer-events: none; }
+  .domi { display: block; width: var(--domi); height: var(--domi); background: url('/mascot/domi-sprites.webp?v=winter') 0 0 / 200% 200% no-repeat; pointer-events: none; }
   .domi[data-frame="1"] { background-position: 100% 0; }
   .domi[data-frame="2"] { background-position: 0 100%; }
   .domi[data-frame="3"] { background-position: 100% 100%; }
@@ -53,6 +53,6 @@ const { size = 96, class: cls, animated = false } = Astro.props;
     });
     const img = new Image();
     img.onload = () => { start(); window.setTimeout(wave, 700); };
-    img.src = '/mascot/domi-sprites.webp';
+    img.src = '/mascot/domi-sprites.webp?v=winter';
   }
 </script>
