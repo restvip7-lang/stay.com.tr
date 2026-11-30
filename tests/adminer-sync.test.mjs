@@ -107,3 +107,17 @@ test('защита: если пришло меньше половины объе
   assert.equal((await read('sale.json')).length, big.length);
   await fs.writeFile(path.join(dir, 'portfolio', 'sale.json'), JSON.stringify(before));
 });
+
+test('курс: --rates пересчитывает цены из исходной без обращения к adminer', async () => {
+  // X102 (доллары) удалили в тесте вебхука — вернём его событием.
+  await fs.writeFile(path.join(dir, 'portfolio', 'webhook-queue.json'), JSON.stringify({ items: { 102: { event: 'object.updated' } } }));
+  await sync('--queue');
+  mock.state.down = true;
+  try {
+    await run(process.execPath, [SCRIPT, '--rates'], { env: { ...env, STAY_FX_RATES: '{"USD":3}' }, timeout: 60_000 });
+    assert.equal((await byRef()).X102.price, 50000, 'новый курс');
+    assert.equal((await byRef()).RS1.price, 123456, 'евро не трогаем');
+    await run(process.execPath, [SCRIPT, '--rates'], { env, timeout: 60_000 });
+    assert.equal((await byRef()).X102.price, 100000);
+  } finally { mock.state.down = false; }
+});

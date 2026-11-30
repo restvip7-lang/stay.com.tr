@@ -1,10 +1,10 @@
 import type { APIRoute } from 'astro';
 
-// Курсы ЕЦБ к евро для переключателя валют на карточке объекта (цена в HTML — всегда EUR).
+// Курсы ЕЦБ к евро для переключателя валют на карточке объекта (цена в HTML — всегда EUR). Обновляем раз в сутки, как цены объектов.
 let memo: { at: number; rates: Record<string, number> } | null = null;
 
 export const GET: APIRoute = async () => {
-  if (!memo || Date.now() - memo.at > 6 * 3600_000) {
+  if (!memo || Date.now() - memo.at > 20 * 3600_000) {
     try {
       const xml = await (await fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', { signal: AbortSignal.timeout(5000) })).text();
       const rates: Record<string, number> = {};
