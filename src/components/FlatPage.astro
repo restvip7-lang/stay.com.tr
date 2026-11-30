@@ -7,6 +7,7 @@
  * «Об этой квартире» (текст из данных), заявка, похожие. Кнопка PDF — /api/flat-pdf/{id}.
  * Планы этажей, вид из окна и генплан — из админки «Планы проектов» (src/lib/plans.ts).
  */
+import { thumbSrc } from '../lib/imgUrl';
 import Base from '../layouts/Base.astro';
 import Breadcrumbs from './Breadcrumbs.astro';
 import Img from './Img.astro';
@@ -106,7 +107,7 @@ const ld = [listingLd({
   url: self, name: meta.h1, description: meta.description, images: [x.image, hero].filter(Boolean) as string[], price: x.price, deal: x.deal, type: x.type,
   rooms: x.bedrooms != null ? x.bedrooms + 1 : null, area: x.area, city: city.name.en, region: district?.name.en ?? city.name.en, country: x.country === 'turkey' ? 'TR' : x.country === 'uae' ? 'AE' : 'CY', sold,
 })];
-const fav = { id: x.id, url: self, title, image: x.image, price, meta: `${complex.title} · ${place}` };
+const fav = { id: x.id, url: self, title, image: thumbSrc(x.image), price, meta: `${complex.title} · ${place}` };
 const pdfHref = `/api/flat-pdf/${encodeURIComponent(x.id)}?lang=${lang}`;
 const ogImage = `/og/item/${x.deal}/${x.id}.jpg?lang=${lang}`;
 const stepsId = 'flat-steps';
