@@ -135,9 +135,13 @@ test('вебхук: формат adminer objects.changed — changed и removed,
 
 test('вебхук: отказ пишется в журнал с именами заголовков, без самих ключей', async () => {
   await get('/api/adminer-webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-adminer-token': 'wrong-wrong-wrong-0000' }, body: '{"changed":[1]}' });
+  await get('/api/adminer-webhook?not-a-key-but-a-long-name-0123456789abcdef', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"changed":[1]}' });
+  assert.equal((await get(`/api/adminer-webhook?${SECRET}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"changed":[1]}' })).status, 200, 'ключ без имени в адресе');
   const log = await fs.readFile(path.join(dir, 'portfolio', 'adminer-webhook.log'), 'utf8');
-  const last = JSON.parse(log.trim().split('\n').filter((l) => l.includes('"status":401')).pop());
+  const last = JSON.parse(log.trim().split('\n').filter((l) => l.includes('"status":401') && l.includes('x-adminer-token')).pop());
   assert.ok(last.headers.includes('x-adminer-token'), 'видно, в каком заголовке пришёл ключ');
   assert.deepEqual(last.fields, ['changed']);
-  assert.doesNotMatch(log, new RegExp(`${SECRET}|${CLIENT}|wrong-wrong-wrong`), 'значений ключей в журнале нет');
+  const masked = JSON.parse(log.trim().split('\n').filter((l) => l.includes('"status":401')).pop());
+  assert.deepEqual(masked.query, ['***'], 'длинное имя параметра скрыто');
+  assert.doesNotMatch(log, new RegExp(`${SECRET}|${CLIENT}|wrong-wrong-wrong|not-a-key-but-a-long-name`), 'значений ключей в журнале нет');
 });

@@ -35,7 +35,7 @@ const receive: APIRoute = async ({ request }) => {
   if (!events.length) {
     // Пустой список изменений (или проверка связи) — это не ошибка.
     if (isChangeList(body) || text.trim() === '' || text.trim() === '{}') { logLine({ status: 200, empty: true }); return json({ ok: true, accepted: 0 }); }
-    logLine({ status: 400, error: 'no object_id', fields: body && typeof body === 'object' ? Object.keys(body).slice(0, 30) : [] });
+    logLine({ status: 400, error: 'no object_id', fields: describeRequest(request, text, body).fields });
     return json({ ok: false, error: 'no valid object_id' }, 400);
   }
   const tags = body && typeof body === 'object' && Array.isArray((body as { tags?: unknown }).tags) ? (body as { tags: unknown[] }).tags.slice(0, 10) : undefined;
