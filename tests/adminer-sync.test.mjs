@@ -39,6 +39,7 @@ test('полная загрузка: продажа, аренда, ЖК отде
   assert.equal(meta.projects, 1, 'ЖК (P000/DP) — в projects.json, не в каталоге');
   assert.equal(meta.skipped['не опубликован'], 1);
   assert.equal(meta.skipped['нет типа сделки'], 1);
+  assert.equal(meta.skipped['не для stay.com.tr'], 1, 'stay_com_tr = N — объекта на сайте нет');
   assert.equal(meta.errors, 0);
 });
 
@@ -106,6 +107,18 @@ test('защита: если пришло меньше половины объе
   await assert.rejects(sync('--full'));
   assert.equal((await read('sale.json')).length, big.length);
   await fs.writeFile(path.join(dir, 'portfolio', 'sale.json'), JSON.stringify(before));
+});
+
+test('вебхук: stay_com_tr = N убирает объект, refno вместо ID тоже работает', async () => {
+  mock.state.hide = [110, 108];
+  await fs.writeFile(path.join(dir, 'portfolio', 'webhook-queue.json'), JSON.stringify({ items: { 'ref:X108': { event: 'objects.changed' }, 'ref:NOPE1': { event: 'objects.changed' } } }));
+  await sync('--queue');
+  assert.equal((await byRef()).X108, undefined, 'снятый с stay.com.tr объект ушёл из каталога');
+  assert.equal((await read('meta.json')).webhook.skipped['не для stay.com.tr'], 1);
+  mock.state.hide = [110];
+  await fs.writeFile(path.join(dir, 'portfolio', 'webhook-queue.json'), JSON.stringify({ items: { 108: { event: 'objects.changed' } } }));
+  await sync('--queue');
+  assert.ok((await byRef()).X108, 'вернули Y — объект снова на сайте');
 });
 
 test('курс: --rates пересчитывает цены из исходной без обращения к adminer', async () => {
