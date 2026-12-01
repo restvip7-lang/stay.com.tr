@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { purge } from '../../lib/purge';
 import { expireCache } from '../../lib/api';
 import { updateSeen } from '../../lib/seen';
+import { resetCatalog } from '../../lib/catalog';
 
 export const prerender = false;
 
@@ -26,6 +27,7 @@ async function run(request: Request) {
     } catch { /* пустое тело — сбрасываем всё */ }
   }
   expireCache();
+  resetCatalog();
   const seen = await updateSeen().catch((e) => ({ error: (e as Error).message }));
   const purged = await purge(tags);
   return Response.json({ ok: true, purged, tags, seen });

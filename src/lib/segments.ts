@@ -117,7 +117,7 @@ export interface FeatureInput {
  * Пороговые значения для фич. Это допущения, их стоит сверить с юристами/отделом продаж:
  * гражданство — от 400 000 $ (берём 400 000 €, с запасом), ВНЖ — от 200 000 € (Анталья — мегаполис).
  */
-export const THRESHOLDS = { citizenship: 400_000, residence: 200_000, nearSea: 500, firstLine: 150, cheapSale: 100_000, cheapRent: 700, luxury: 500_000 };
+export const THRESHOLDS = { citizenship: 400_000, residence: 200_000, nearSea: 500, firstLine: 150, cheapSale: 60_000, cheapRent: 700, luxury: 500_000 };
 
 const NEW_TYPES = new Set(['New Project', 'New Projects', 'StayProperty Project']);
 const INV_TYPES = new Set(['Apartments (inv)', 'Townhouse (inv)', 'Hotel Apartments']);

@@ -98,7 +98,24 @@ Ubuntu 24.04, 2 ядра, 4 ГБ памяти, 40 ГБ диска. Сборка 
 3. Первый полный запуск (около 1700 объектов, 7 запросов на объект — порядка 10–20 минут):
    `sudo -u stay node --env-file=/home/stay/stay.env scripts/portfolio-sync.mjs --full`
    Снимок ложится в `STAY_DATA_DIR/portfolio/` (`sale.json`, `rental.json`, `objects/<id>.json`, `meta.json`).
-4. Cron (ставит `setup-server.sh`): каждые 30 минут — только изменённые объекты, в 04:00 — все заново. Лог: `/home/stay/logs/portfolio-sync.log`.
+4. Cron (ставит `setup-server.sh` или отдельно `deploy/cron-sync.sh`): полная загрузка каждую ночь в 02:00 по Москве
+   (`--full --cron`). В админке, блок «Обновление объектов», её можно выключить (флаг `config/sync.json`) и запустить загрузку сейчас.
+   Лог: `/home/stay/logs/portfolio-sync.log`.
+
+### Объекты из adminer.stayproperty.com (с 30.11.2026)
+
+- В `stay.env`: `STAY_ADMINER_USER`, `STAY_ADMINER_PASSWORD`, `STAY_ADMINER_TOKEN` и строка `STAY_SYNC_SOURCE=adminer`.
+  Тогда `portfolio-sync.mjs` передаёт работу `scripts/adminer-sync.mjs`; снимок тот же (`STAY_DATA_DIR/portfolio/`).
+  Откат на Portfolio — убрать строку `STAY_SYNC_SOURCE` и запустить загрузку.
+- Номера объектов на сайте сохраняются по refno (`portfolio/id-map.json`), отметки PRIVE / «Объект Stay» / «Гражданство» / «ВНЖ» /
+  «Продано» берутся из adminer и складываются с ручными отметками админки. Проданные в каталоге не показываются,
+  страница по ссылке открывается с плашкой «Продано» и остаётся в sitemap.
+- Проба без записи: `adminer-sync.mjs --probe`; сверка в отдельную папку: `STAY_DATA_DIR=/tmp/x adminer-sync.mjs --test --compare=/home/stay/data/portfolio`.
+- Вебхук: adminer шлёт `POST https://stay.com.tr/api/adminer-webhook` с `Authorization: Bearer <STAY_ADMINER_WEBHOOK_SECRET>`
+  и телом `{"event":"object.updated","object_id":4077,"refno":"P000-004","time":"…"}` (или `{"events":[…]}`, до 500).
+  Сайт отвечает сразу, ID кладёт в `portfolio/webhook-queue.json` и запускает `adminer-sync.mjs --queue`: объект перечитывается
+  из adminer (удалён / черновик / снят — убирается из каталога). Если идёт полная загрузка, очередь дочитывается в её конце.
+  Журнал приёма — `/home/stay/logs/adminer-webhook.log`. Проверка связи: `GET` с тем же ключом. Без ключа (не короче 16 знаков) вебхук выключен (503).
 5. Пока `STAY_OBJECTS_SOURCE=auto`, сайт берёт объекты из снимка, если он есть, а иначе с dev. Когда снимок проверен,
    поставить `STAY_OBJECTS_SOURCE=portfolio` и перезапустить сайт: тогда к dev за объектами сайт не ходит вообще.
 

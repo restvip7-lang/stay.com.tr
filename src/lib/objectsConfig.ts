@@ -6,20 +6,25 @@
  */
 import type { Lang } from '../i18n/config';
 
-export const LABELS = ['sold', 'reserved', 'urgent', 'discount', 'new'] as const;
+export const LABELS = ['sold', 'hot', 'bestseller', 'firstline', 'reserved', 'urgent', 'discount', 'new'] as const;
+/** Акции из adminer (таксономия promotion) — ставятся из базы, ручной ярлык админки важнее. */
+export const PROMO_LABELS = ['hot', 'bestseller', 'firstline'] as const;
 export type Label = (typeof LABELS)[number];
 
 export const LABEL_TEXT: Record<Lang, Record<Label, string>> = {
-  ru: { sold: 'Продано', reserved: 'Забронировано', urgent: 'Срочно', discount: 'Скидка', new: 'Новинка' },
-  en: { sold: 'Sold', reserved: 'Reserved', urgent: 'Urgent sale', discount: 'Discount', new: 'New' },
-  tr: { sold: 'Satıldı', reserved: 'Rezerve', urgent: 'Acil satılık', discount: 'İndirim', new: 'Yeni' },
-  de: { sold: 'Verkauft', reserved: 'Reserviert', urgent: 'Dringend', discount: 'Rabatt', new: 'Neu' },
-  sr: { sold: 'Prodato', reserved: 'Rezervisano', urgent: 'Hitno', discount: 'Popust', new: 'Novo' },
+  ru: { sold: 'Продано', hot: 'Горячее предложение', bestseller: 'Хит продаж', firstline: 'Первая линия', reserved: 'Забронировано', urgent: 'Срочно', discount: 'Скидка', new: 'Новинка' },
+  en: { sold: 'Sold', hot: 'Hot offer', bestseller: 'Best seller', firstline: 'First line', reserved: 'Reserved', urgent: 'Urgent sale', discount: 'Discount', new: 'New' },
+  tr: { sold: 'Satıldı', hot: 'Sıcak fırsat', bestseller: 'Çok satan', firstline: 'Denize sıfır', reserved: 'Rezerve', urgent: 'Acil satılık', discount: 'İndirim', new: 'Yeni' },
+  de: { sold: 'Verkauft', hot: 'Top-Angebot', bestseller: 'Bestseller', firstline: 'Erste Meereslinie', reserved: 'Reserviert', urgent: 'Dringend', discount: 'Rabatt', new: 'Neu' },
+  sr: { sold: 'Prodato', hot: 'Vruća ponuda', bestseller: 'Najprodavanije', firstline: 'Prva linija', reserved: 'Rezervisano', urgent: 'Hitno', discount: 'Popust', new: 'Novo' },
 };
 
 /** Цвета плашек: продано — тёмная, срочно — красная, скидка — персиковая, остальное — фирменная. */
 export const LABEL_STYLE: Record<Label, string> = {
   sold: 'background:#090714;color:#fff',
+  hot: 'background:#e5484d;color:#fff',
+  bestseller: 'background:#f5a524;color:#1c1e26',
+  firstline: 'background:#1f6feb;color:#fff',
   reserved: 'background:#6b6880;color:#fff',
   urgent: 'background:#e5484d;color:#fff',
   discount: 'background:#abf960;color:#1c1e26',

@@ -48,8 +48,8 @@ main() {
   fi
 
   pm2 startOrReload deploy/ecosystem.config.cjs --update-env
-  if ! healthy "$URL"; then
-    echo "Новая версия не отвечает — возвращаю прежнюю" >&2
+  if ! healthy "$URL" || ! smoke "$URL"; then
+    echo "Новая версия не отвечает или не прошла проверку страниц — возвращаю прежнюю" >&2
     pm2 logs stay-site --lines 40 --nostream >&2 || true
     rm -rf dist && mv dist.prev dist
     rm -rf deploy && mv deploy.prev deploy
@@ -72,6 +72,21 @@ main() {
   echo "OK: $(cat dist/.release 2>/dev/null || basename "$ARCHIVE")"
 }
 
+# Проверка после выкладки (автотест на живом сервере): ключевые страницы отвечают 200, в каталоге есть объекты.
+smoke() {
+  local p code fail=0
+  for p in /ru/ /en/ /tr/ /de/ /sr/ /ru/turkey/sale/ /ru/turkey/rent/ /ru/stay-projects/ /robots.txt /sitemap.xml /sitemap-objects-ru.xml; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 -H "Host: $HOST_HDR" "$1$p" || true)
+    if [ "$code" != 200 ]; then echo "  проверка: $p → $code" >&2; fail=1; else echo "  проверка: $p → 200"; fi
+  done
+  # Страницу сначала целиком в переменную: при `curl | grep -q` и pipefail grep закрывает канал на первом
+  # совпадении, curl падает с кодом 23 и исправный сайт считался бы сломанным (так откатилась выкладка 30.11).
+  local page
+  page=$(curl -fsS -m 60 -H "Host: $HOST_HDR" "$1/ru/turkey/sale/" || true)
+  if ! grep -q '/sale/id[0-9]' <<<"$page"; then echo "  проверка: в каталоге нет объектов" >&2; fail=1; else echo "  проверка: в каталоге есть объекты"; fi
+  [ "$fail" = 0 ]
+}
+
 healthy() {
   for _ in $(seq 1 20); do
     curl -fsS -o /dev/null -H "Host: $HOST_HDR" "$1/ru/" && return 0
@@ -80,4 +95,5 @@ healthy() {
   return 1
 }
 
-main "$@"
+# Запуск как скрипта (при `source` из тестов — только функции).
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

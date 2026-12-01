@@ -1,0 +1,29 @@
+name: Tests
+# Автотесты: сборка сайта + tests/*.test.mjs (загрузчик adminer на тестовых данных, страницы собранного сайта, вебхук).
+# Идут при каждом пуше в main / vps / dev и в каждом PR; красный результат = не выкладывать.
+on:
+  push:
+    branches: [main, vps, dev]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build
+        env:
+          STAY_TARGET: node
+          STAY_NOINDEX: '1'
+          STAY_DOMAINS: stay.com.tr,www.stay.com.tr
+        run: npm run build
+      - name: Tests
+        run: npm test

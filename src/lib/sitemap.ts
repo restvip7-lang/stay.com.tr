@@ -3,14 +3,15 @@
  * (пороги — как на самих страницах), у каждой — hreflang-альтернативы и lastmod.
  */
 import { LANGS, SITE, HREFLANG, type Lang } from '../i18n/config';
-import { getItems, getUnits, getComplexes, getOurComplexes, filtered, noFilters, catUrl, itemUrl, complexUrl, INDEX_MIN, type Cat } from './catalog';
+import { getItems, getItemsWithSold, getUnits, getComplexes, getOurComplexes, filtered, noFilters, catUrl, itemUrl, complexUrl, INDEX_MIN, type Cat } from './catalog';
 import { ownUrl } from './ownUrl';
 import { TYPES } from './segments';
 import { translatedIds } from './api';
 import { allServices, serviceUrl } from './services';
 import { BLOG_CATS, blogUrl, postsOf } from './blog';
 import { getNewsL } from './api';
-import { TEAM, EDITORIAL } from '../content/company';
+import { EDITORIAL } from '../content/company';
+import { getTeam } from './team';
 import { allLangs, someLangs } from './page';
 
 export const KINDS = ['categories', 'stay-projects', 'objects', 'complexes', 'blog', 'static'] as const;
@@ -93,7 +94,8 @@ export async function urlsOf(kind: Kind, lang: Lang): Promise<Url[]> {
   }
   if (kind === 'stay-projects') return ownCatalogUrls(lang);
   if (kind === 'objects') {
-    const items = await getItems();
+    // Проданные тоже: в каталоге их нет, но страница с плашкой «Продано» остаётся в поиске (Anuar 30.11.2026).
+    const items = await getItemsWithSold();
     const ids = async (op: 'sale' | 'rental') => Object.fromEntries(await Promise.all(LANGS.map(async (l) => [l, await translatedIds(op, l).catch(() => new Set<string>())]))) as Record<Lang, Set<string>>;
     const [saleT, rentT] = await Promise.all([ids('sale'), ids('rental')]);
     const out: Url[] = [];
@@ -137,7 +139,7 @@ export async function urlsOf(kind: Kind, lang: Lang): Promise<Url[]> {
   const paths = [
     `/${lang}/`, `/${lang}/about/`, `/${lang}/team/`, `/${lang}/reviews/`, `/${lang}/contacts/`, `/${lang}/prive/`, `/${lang}/stay-projects/`, serviceUrl(lang),
     ...(await allServices(lang)).map((s) => serviceUrl(lang, s.slug)),
-    ...TEAM.map((m) => `/${lang}/team/${m.slug}/`), `/${lang}/team/${EDITORIAL.slug}/`,
+    ...(await getTeam()).members.map((m) => `/${lang}/team/${m.slug}/`), `/${lang}/team/${EDITORIAL.slug}/`,
   ];
   return paths.map((loc) => ({ loc, lastmod: d, alts: allLangs(loc) }));
 }
