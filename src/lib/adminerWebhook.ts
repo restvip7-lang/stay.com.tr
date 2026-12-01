@@ -93,7 +93,7 @@ export function authorized(request: Request, raw = '', body: unknown = null): bo
     if (/sign/i.test(name)) sigs.push(value);
     vals.push(...candidates(value));
   }
-  for (const [, value] of new URL(request.url).searchParams) vals.push(...candidates(value));
+  for (const [name, value] of new URL(request.url).searchParams) vals.push(...candidates(value), ...candidates(name));
   if (body && typeof body === 'object' && !Array.isArray(body)) {
     for (const [name, value] of Object.entries(body as Record<string, unknown>)) {
       if (typeof value !== 'string') continue;
@@ -108,11 +108,13 @@ export function authorized(request: Request, raw = '', body: unknown = null): bo
 /** Для журнала отказа: как устроен запрос, без значений ключей. */
 export function describeRequest(request: Request, raw: string, body: unknown): Record<string, unknown> {
   const keys = webhookKeys();
+  // Имя тоже может оказаться ключом (…/adminer-webhook?<ключ>) — длинные имена и имена с ключом внутри не пишем.
+  const safe = (n: string) => (n.length > 40 || keys.some((k) => n.includes(k)) ? '***' : n);
   const auth = request.headers.get('authorization') ?? '';
   const lens = (v: string) => candidates(v).map((c) => c.length);
-  const headers = [...request.headers.keys()];
+  const headers = [...request.headers.keys()].map(safe);
   const u = new URL(request.url);
-  const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body as object).slice(0, 30) : [];
+  const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body as object).slice(0, 30).map(safe) : [];
   return {
     method: request.method,
     ip: request.headers.get('x-real-ip') || request.headers.get('x-forwarded-for') || '',
@@ -120,10 +122,10 @@ export function describeRequest(request: Request, raw: string, body: unknown): R
     contentType: request.headers.get('content-type') || '',
     bytes: raw.length,
     headers,
-    auth: auth ? { scheme: /^([A-Za-z-]+)\s/.exec(auth)?.[1] ?? '(без слова)', lengths: lens(auth) } : 'нет',
-    query: [...u.searchParams.keys()],
+    auth: auth ? { scheme: safe(/^([A-Za-z-]+)\s/.exec(auth)?.[1] ?? '(без слова)'), lengths: lens(auth) } : 'нет',
+    query: [...u.searchParams.keys()].map(safe),
     fields,
-    event: body && typeof body === 'object' ? str((body as Record<string, unknown>).event, 40) : '',
+    event: body && typeof body === 'object' ? safe(str((body as Record<string, unknown>).event, 40)) : '',
     keyLengths: keys.map((k) => k.length),
   };
 }
