@@ -109,6 +109,27 @@ if (authed) {
     <link rel="icon" href="/favicon.svg" />
     <style is:global>
       /* Перетаскивание строк в очередях (src/lib/adminSortable.ts). В слое base, чтобы классы Tailwind на строках (фон PRIVE и т.п.) были главнее. */
+      /* Меню разделов: слева на ПК, полоса с прокруткой сверху на телефоне. */
+      .admin-shell, .admin-head { max-width: 1640px; }
+      .admin-shell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+      .admin-nav { position: sticky; top: 0; z-index: 30; margin-inline: -20px; padding: 10px 0 0; background: var(--color-page); }
+      .admin-nav ul { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 20px 10px; }
+      .admin-nav ul::-webkit-scrollbar { display: none; }
+      .admin-nav a { display: block; white-space: nowrap; padding: 8px 14px; border-radius: 999px; font-size: 14px; line-height: 20px; color: #5b5d67; background: #fff; border: 1px solid rgba(9,7,20,.08); transition: background-color .15s, color .15s; }
+      .admin-nav a:hover { color: #090714; }
+      .admin-nav a[aria-current="page"] { background: #754be9; border-color: #754be9; color: #fff; }
+      .admin-panels > [data-off] { display: none !important; }
+      .admin-panels > [data-panel-first] { margin-top: 0 !important; }
+      @media (min-width: 1024px) {
+        .admin-shell { grid-template-columns: 220px minmax(0, 1fr); gap: 40px; align-items: start; }
+        .admin-nav { top: 24px; margin: 0; padding: 0; background: none; }
+        .admin-nav ul { flex-direction: column; gap: 2px; overflow: visible; padding: 0; }
+        .admin-nav li.admin-nav-gap { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(9,7,20,.08); }
+        .admin-nav a { border: 0; background: none; border-radius: 12px; padding: 10px 14px; font-size: 15px; }
+        .admin-nav a:hover { background: rgba(9,7,20,.05); }
+        .admin-nav a[aria-current="page"] { background: #754be9; color: #fff; }
+      }
+      @media (prefers-reduced-motion: reduce) { .admin-nav a { transition: none; } }
       @layer base {
         li[data-sort] { user-select: none; -webkit-user-select: none; cursor: grab; transition: box-shadow .15s, background-color .15s; }
         :where(li[data-sort]) { background-color: #fff; }
@@ -123,7 +144,7 @@ if (authed) {
   </head>
   <body class="min-h-screen">
     <header class="border-b border-line bg-white">
-      <div class="container-x flex h-16 items-center justify-between">
+      <div class="admin-head container-x flex h-16 items-center justify-between">
         <a href="/" class="font-medium">Stay Property · <span class="text-muted">админка</span></a>
         {authed && (
           <div class="flex items-center gap-4 text-sm">
@@ -212,8 +233,27 @@ if (authed) {
     )}
 
     {authed && (
-      <main class="container-x py-10" id="app">
+      <main class="admin-shell container-x py-10" id="app">
+        {/* Левое меню разделов (Anuar 01.12.2026): один раздел на экране вместо длинной ленты. Пункты — по правам пользователя. */}
+        <nav class="admin-nav" aria-label="Разделы админки" data-admin-nav>
+          <ul>
+            {can('home') && <li><a href="#home">Главная страница</a></li>}
+            {can('home') && <li><a href="#prive">PRIVE</a></li>}
+            {can('home') && <li><a href="#sclub">S-Club</a></li>}
+            {can('home') && <li><a href="#team">Команда</a></li>}
+            {can('objects') && <li class="admin-nav-gap"><a href="#sync">Обновление объектов</a></li>}
+            {can('objects') && <li><a href="#objects">Объекты</a></li>}
+            {can('projects') && <li class="admin-nav-gap"><a href="#project-pages">Страница проекта</a></li>}
+            {can('home') && <li><a href="#plans">Планы проектов</a></li>}
+            {can('chat') && <li class="admin-nav-gap"><a href="#chat">ИИ-помощник</a></li>}
+            {can('seo') && <li><a href="#seo">SEO</a></li>}
+            {multi && <li class="admin-nav-gap"><a href="#me">Мой пароль</a></li>}
+            {multi && can('users') && <li><a href="#users">Пользователи</a></li>}
+          </ul>
+        </nav>
+        <div class="admin-panels min-w-0">
         {can('home') && (<>
+        <div id="home">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 class="display text-4xl">Главная страница</h1>
@@ -255,6 +295,7 @@ if (authed) {
             <div><label class="label">Текст</label><input data-online="text" class="field" /></div>
           </div>
         </section>
+        </div>
         <AdminPrive />
         </>)}
 
@@ -469,9 +510,37 @@ if (authed) {
             </details>
           </section>
         )}
+        </div>
       </main>
     )}
 
+    <script>
+      // Меню разделов: на экране один раздел, остальные спрятаны (формы остаются на странице, у каждого раздела своё сохранение).
+      const nav = document.querySelector<HTMLElement>('[data-admin-nav]');
+      if (nav) {
+        const links = [...nav.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')];
+        const ids = links.map((a) => a.hash.slice(1)).filter((id) => document.getElementById(id));
+        const show = (want: string, scroll: boolean) => {
+          const id = ids.includes(want) ? want : ids[0];
+          if (!id) return;
+          ids.forEach((x) => {
+            const el = document.getElementById(x)!;
+            el.toggleAttribute('data-off', x !== id);
+            el.toggleAttribute('data-panel-first', x === id);
+          });
+          links.forEach((a) => (a.hash === '#' + id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+          const cur = nav.querySelector<HTMLElement>('[aria-current]');
+          const ul = nav.querySelector('ul')!;
+          if (cur && ul.scrollWidth > ul.clientWidth) ul.scrollLeft = cur.offsetLeft - 20;
+          try { localStorage.setItem('admin-section', id); } catch {}
+          if (scroll) window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        };
+        let saved = '';
+        try { saved = localStorage.getItem('admin-section') || ''; } catch {}
+        show(location.hash.slice(1) || saved, false);
+        window.addEventListener('hashchange', () => show(location.hash.slice(1), true));
+      }
+    </script>
     <script>
       const seoBtn = document.querySelector<HTMLButtonElement>('[data-seo-save]');
       seoBtn?.addEventListener('click', async () => {
