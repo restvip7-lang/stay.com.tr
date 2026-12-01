@@ -30,7 +30,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { cleanImgCache } from './img-cache-clean.mjs';
-import { guardStart } from './sync-guard.mjs';
+import { guardStart, syncEnabled } from './sync-guard.mjs';
 import { loadRates, toEur } from './fx-rates.mjs';
 
 const args = new Set(process.argv.slice(2));
@@ -461,9 +461,17 @@ async function idMap(prevCards) {
 let RATES = { EUR: 1 };
 
 async function main() {
+  // Ночная загрузка выключена в админке (или запуск --rates) — цены всё равно раз в сутки пересчитываем по новому курсу.
+  if (args.has('--rates') || (args.has('--cron') && !syncEnabled())) {
+    if (!guardStart({ cron: false, test: false })) return;
+    await fs.mkdir(OUT, { recursive: true });
+    RATES = await loadRates(OUT, log, { refresh: args.has('--cron') || args.has('--rates') });
+    await recalcPrices();
+    return;
+  }
   if (!guardStart({ cron: args.has('--cron'), test: TEST })) return;
   await fs.mkdir(OUT, { recursive: true });
-  RATES = await loadRates(OUT, log);
+  RATES = await loadRates(OUT, log, { refresh: args.has('--cron') || args.has('--rates') });
   if (QUEUE) { await fs.mkdir(path.join(OUT, "objects"), { recursive: true }); await processQueue(); return; }
   const t0 = Date.now();
   await fs.mkdir(path.join(OUT, 'objects'), { recursive: true });
@@ -659,6 +667,31 @@ async function processQueue() {
   const secret = process.env.REVALIDATE_SECRET || process.env.CRON_SECRET;
   if (secret && !TEST) await fetch(`http://127.0.0.1:${process.env.PORT || 4321}/api/revalidate`, { headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(60_000) }).catch(() => {});
   log(JSON.stringify({ status: 'ok', webhook: true, objects: total, ...report, errorSamples: report.errors.slice(0, 5), errors: report.errors.length }));
+}
+
+/** Пересчитать цены в евро по текущему курсу без обращения к adminer (исходная цена priceOriginal хранится в карточке). */
+async function recalcPrices() {
+  const sale = await readJson(path.join(OUT, 'sale.json'), null);
+  const rental = await readJson(path.join(OUT, 'rental.json'), null);
+  if (!Array.isArray(sale) || !Array.isArray(rental)) throw new Error('снимок sale.json/rental.json не прочитан');
+  let changed = 0;
+  for (const c of [...sale, ...rental]) {
+    if (!c.priceOriginal || !c.currency || c.currency === 'EUR') continue;
+    const eur = toEur(c.priceOriginal, c.currency, RATES);
+    if (eur == null || eur === c.price) continue;
+    c.price = eur;
+    changed++;
+    const f = path.join(OUT, 'objects', `${c.id}.json`);
+    const d = await readJson(f, null);
+    if (d) { d.pricePerSquare = c.totalArea ? Math.round(eur / c.totalArea) : null; await writeJson(f, d); }
+  }
+  if (changed) {
+    await writeJson(path.join(OUT, 'sale.json'), sale);
+    await writeJson(path.join(OUT, 'rental.json'), rental);
+    const secret = process.env.REVALIDATE_SECRET || process.env.CRON_SECRET;
+    if (secret && !TEST) await fetch(`http://127.0.0.1:${process.env.PORT || 4321}/api/revalidate`, { headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(60_000) }).catch(() => {});
+  }
+  log(JSON.stringify({ status: 'ok', rates: true, changed }));
 }
 
 /** Сверка с прежним снимком Portfolio: сколько совпало по refno, чего нет, насколько заполнены поля. */

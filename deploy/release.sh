@@ -79,7 +79,11 @@ smoke() {
     code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 -H "Host: $HOST_HDR" "$1$p" || true)
     if [ "$code" != 200 ]; then echo "  проверка: $p → $code" >&2; fail=1; else echo "  проверка: $p → 200"; fi
   done
-  if ! curl -fsS -m 60 -H "Host: $HOST_HDR" "$1/ru/turkey/sale/" | grep -q '/sale/id[0-9]'; then echo "  проверка: в каталоге нет объектов" >&2; fail=1; fi
+  # Страницу сначала целиком в переменную: при `curl | grep -q` и pipefail grep закрывает канал на первом
+  # совпадении, curl падает с кодом 23 и исправный сайт считался бы сломанным (так откатилась выкладка 30.11).
+  local page
+  page=$(curl -fsS -m 60 -H "Host: $HOST_HDR" "$1/ru/turkey/sale/" || true)
+  if ! grep -q '/sale/id[0-9]' <<<"$page"; then echo "  проверка: в каталоге нет объектов" >&2; fail=1; else echo "  проверка: в каталоге есть объекты"; fi
   [ "$fail" = 0 ]
 }
 
@@ -91,4 +95,5 @@ healthy() {
   return 1
 }
 
-main "$@"
+# Запуск как скрипта (при `source` из тестов — только функции).
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi
