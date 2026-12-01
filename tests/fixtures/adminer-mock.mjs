@@ -9,7 +9,8 @@
  *  106 X106     аренда
  *  107 X107     без типа сделки (пропускается)
  *  108 X108     продажа, цена 0 (на сайте «по запросу»)
- * state.price101 / state.down / state.extra — меняются из теста.
+ *  110 X110     stay_com_tr = N (не для stay.com.tr, пропускается); у 101 stay_com_tr = Y, у остальных поля нет
+ * state.price101 / state.down / state.extra / state.hide — меняются из теста.
  */
 import http from 'node:http';
 
@@ -29,8 +30,8 @@ const TERMS = {
 };
 
 export function startAdminerMock() {
-  const state = { price101: 100000, down: false, extra: [] };
-  const ids = () => [101, 102, 103, 104, 105, 106, 107, 108, ...state.extra];
+  const state = { price101: 100000, down: false, extra: [], hide: [110] };
+  const ids = () => [101, 102, 103, 104, 105, 106, 107, 108, 110, ...state.extra];
   const obj = (id) => {
     const offer = id === 106 ? [{ term_id: 215 }] : id === 107 ? [] : [{ term_id: 216 }];
     const promo = id === 101 ? [{ term_id: 188 }] : id === 102 ? [{ term_id: 464 }] : [];
@@ -49,6 +50,7 @@ export function startAdminerMock() {
         citizenship: [id === 101 ? 'Y' : 'N'],
         residence_permit: [id === 102 ? 'yes' : 'no'],
         relevance: [id === 103 ? 'sold' : ''],
+        stay_com_tr: state.hide.includes(id) ? ['N'] : id === 101 ? ['Y'] : undefined,
         object_gallery: [`https://adminer.stayproperty.com/ws/img/700/a${id}b/thumbnail.jpg`],
         map: { lat: '36.5', lng: '32.0' },
       },

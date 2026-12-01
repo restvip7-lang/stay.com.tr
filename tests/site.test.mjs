@@ -6,6 +6,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -17,6 +18,7 @@ import { startAdminerMock } from './fixtures/adminer-mock.mjs';
 const run = promisify(execFile);
 const ENTRY = path.resolve('dist/server/entry.mjs');
 const SECRET = 'test-webhook-secret-0123456789';
+const CLIENT = 'adminer-client-key-abcdef0123';
 let mock, dir, site, base;
 
 const freePort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
@@ -27,7 +29,7 @@ before(async () => {
   mock = await startAdminerMock();
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stay-site-'));
   const env = {
-    ...process.env, STAY_DATA_DIR: dir, STAY_ADMINER_BASE: mock.base, STAY_ADMINER_USER: 'u', STAY_ADMINER_PASSWORD: 'p', STAY_ADMINER_TOKEN: 'k',
+    ...process.env, STAY_DATA_DIR: dir, STAY_ADMINER_BASE: mock.base, STAY_ADMINER_USER: 'u', STAY_ADMINER_PASSWORD: 'p', STAY_ADMINER_TOKEN: CLIENT,
     STAY_WARM_IMAGES: '0', STAY_FX_RATES: '{"USD":1.5}', STAY_SYNC_SOURCE: 'adminer', STAY_ADMINER_WEBHOOK_SECRET: SECRET, REVALIDATE_SECRET: '', CRON_SECRET: '',
   };
   await run(process.execPath, ['scripts/adminer-sync.mjs', '--full'], { env, timeout: 60_000 });
@@ -95,4 +97,47 @@ test('вебхук: без ключа и с чужим ключом — отка
   const ok = await get('/api/adminer-webhook', { method: 'POST', headers: { ...h, authorization: `Bearer ${SECRET}` }, body });
   assert.equal(ok.status, 200);
   assert.equal(JSON.parse(ok.text).accepted, 1);
+});
+
+test('вебхук: ключ в любом обычном виде, ключ клиента adminer, подпись HMAC', async () => {
+  const body = JSON.stringify({ event: 'objects.changed', tags: ['site'], changed: [101], removed: [] });
+  const h = { 'content-type': 'application/json' };
+  const post = async (headers, q = '', b = body) => (await get(`/api/adminer-webhook${q}`, { method: 'POST', headers: { ...h, ...headers }, body: b })).status;
+  assert.equal(await post({ authorization: `Bearer ${CLIENT}` }), 200, 'ключ клиента adminer');
+  assert.equal(await post({ authorization: SECRET }), 200, 'Authorization без слова Bearer');
+  assert.equal(await post({ 'x-api-key': SECRET }), 200, 'X-Api-Key');
+  assert.equal(await post({ token: CLIENT }), 200, 'заголовок token');
+  assert.equal(await post({}, `?key=${SECRET}`), 200, 'параметр адреса');
+  assert.equal(await post({}, '', JSON.stringify({ key: CLIENT, changed: [101] })), 200, 'поле тела');
+  assert.equal(await post({ authorization: `Basic ${Buffer.from(`stay:${SECRET}`).toString('base64')}` }), 200, 'Basic');
+  const sig = createHmac('sha256', CLIENT).update(body).digest('hex');
+  assert.equal(await post({ 'x-signature': `sha256=${sig}` }), 200, 'подпись HMAC');
+  assert.equal(await post({ 'x-signature': 'sha256=00ff' }), 401, 'неверная подпись');
+  assert.equal(await post({ 'x-api-key': 'not-the-key-000000000000' }), 401, 'чужой ключ');
+  const put = await get('/api/adminer-webhook', { method: 'PUT', headers: { ...h, authorization: `Bearer ${SECRET}` }, body });
+  assert.equal(put.status, 200, 'PUT тоже принимаем');
+  const form = await get('/api/adminer-webhook', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: `Bearer ${SECRET}` }, body: 'event=objects.changed&changed[]=101&changed[]=108' });
+  assert.equal(JSON.parse(form.text).accepted, 2, 'поля формы');
+});
+
+test('вебхук: формат adminer objects.changed — changed и removed, пустой список не ошибка', async () => {
+  const h = { 'content-type': 'application/json', authorization: `Bearer ${SECRET}` };
+  const r = await get('/api/adminer-webhook', { method: 'POST', headers: h, body: JSON.stringify({ event: 'objects.changed', tags: ['site'], changed: [101, '108'], removed: [999999] }) });
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.text).accepted, 3);
+  const empty = await get('/api/adminer-webhook', { method: 'POST', headers: h, body: JSON.stringify({ event: 'objects.changed', tags: ['site'], changed: [], removed: [] }) });
+  assert.equal(empty.status, 200);
+  assert.equal(JSON.parse(empty.text).accepted, 0);
+  const refs = await get('/api/adminer-webhook', { method: 'POST', headers: h, body: JSON.stringify({ event: 'objects.changed', changed: ['RS 1'] }) });
+  assert.equal(JSON.parse(refs.text).accepted, 1, 'refno вместо ID');
+  assert.equal((await get('/api/adminer-webhook', { method: 'POST', headers: h, body: JSON.stringify({ hello: 1 }) })).status, 400);
+});
+
+test('вебхук: отказ пишется в журнал с именами заголовков, без самих ключей', async () => {
+  await get('/api/adminer-webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-adminer-token': 'wrong-wrong-wrong-0000' }, body: '{"changed":[1]}' });
+  const log = await fs.readFile(path.join(dir, 'portfolio', 'adminer-webhook.log'), 'utf8');
+  const last = JSON.parse(log.trim().split('\n').filter((l) => l.includes('"status":401')).pop());
+  assert.ok(last.headers.includes('x-adminer-token'), 'видно, в каком заголовке пришёл ключ');
+  assert.deepEqual(last.fields, ['changed']);
+  assert.doesNotMatch(log, new RegExp(`${SECRET}|${CLIENT}|wrong-wrong-wrong`), 'значений ключей в журнале нет');
 });

@@ -23,6 +23,7 @@
  *  - справочники грузим один раз (/taxonomy/list, /taxonomy/terms/{id} на ru и en), у объекта берём только id терминов;
  *  - продажа/аренда — по названию термина offer_type; ЖК («Проекты StayProperty») в каталог не идут, их список — в projects.json;
  *  - дубли ЖК с кодами DP…/RP… (тот же ЖК обычным объектом) скрываем;
+ *  - stay_com_tr = N → объекта на сайте нет (Y или пусто — показываем);
  *  - отметки базы: prive → PRIVE, stay_object → «Объект Stay», citizenship / residence_permit → «Гражданство» / «ВНЖ»,
  *    relevance = sold → «Продано». Ручные отметки админки сайта по-прежнему действуют поверх;
  *  - адреса не меняются: объект с тем же refno, что был в снимке Portfolio, сохраняет прежний номер (id-map.json).
@@ -316,6 +317,9 @@ async function readObject(it) {
   if (!['publish', 'published'].includes(status)) return { skip: 'не опубликован' };
   const meta = obj(d.object_meta ?? d.post_meta ?? d.meta);
   if (meta.active != null && one(meta.active) !== '' && !yes(meta.active)) return { skip: 'не активен' };
+  // stay_com_tr = N — объект не для stay.com.tr (решает adminer). Y или поле пустое — показываем.
+  const forSite = one(meta.stay_com_tr ?? d.stay_com_tr);
+  if (forSite != null && String(forSite).trim() !== '' && !yes(forSite)) return { skip: 'не для stay.com.tr' };
 
   const terms = objectTerms(d);
   const ids = (slug) => terms.get(taxId(slug)) ?? [];
@@ -599,8 +603,7 @@ async function processQueue() {
   const report = { updated: 0, removed: 0, skipped: {}, errors: [] };
   for (;;) {
     const items = await takeQueue();
-    const ids = Object.keys(items).filter((k) => /^\d{1,12}$/.test(k));
-    if (!ids.length || ++rounds > 50) break;
+    if (!Object.keys(items).length || ++rounds > 50) break;
     // adminer недоступен (вход, справочники) — события не теряем, вернутся в очередь до следующего запуска.
     if (!taxBySlug.size) await loadTaxonomies().catch(async (e) => { await requeue(items); throw e; });
     const t0 = Date.now();
@@ -613,6 +616,17 @@ async function processQueue() {
     const projTitles = new Set(projects.flatMap((p) => [normTitle(p.title), normTitle(p.titleEn)]).filter(Boolean));
     let cards = [...sale, ...rental];
     const byAid = new Map(cards.filter((c) => c.adminerId).map((c) => [String(c.adminerId), c]));
+    // adminer прислал refno вместо ID — находим ID по снимку; новый объект с неизвестным refno подхватит ночная загрузка.
+    const aidByRef = new Map(cards.filter((c) => c.adminerId && c.objectCode).map((c) => [normRef(c.objectCode), String(c.adminerId)]));
+    for (const p of projects) if (p.refno && p.adminerId) aidByRef.set(normRef(p.refno), String(p.adminerId));
+    for (const k of Object.keys(items).filter((x) => x.startsWith('ref:'))) {
+      const aid = aidByRef.get(normRef(k.slice(4)));
+      if (aid && !items[aid]) items[aid] = items[k];
+      if (!aid) report.skipped['неизвестный refno'] = (report.skipped['неизвестный refno'] || 0) + 1;
+      delete items[k];
+    }
+    const ids = Object.keys(items).filter((k) => /^\d{1,12}$/.test(k));
+    if (!ids.length) continue;
     const changed = [];
     const retry = {};
     const drop = async (aid) => {
