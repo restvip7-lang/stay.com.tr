@@ -9,7 +9,7 @@ import { blobToken, dataDir, storeMode } from '../../../lib/store';
 export const prerender = false;
 
 /**
- * Загрузка файла из админки «Страница проекта» (фото, обложки, PDF). Файл кладём у себя:
+ * Загрузка файла из админки «Страница проекта» (фото, обложки, PDF) и «Команда» (фото сотрудников). Файл кладём у себя:
  * на сервере — STAY_DATA_DIR/uploads/ГГГГ-ММ/<хэш>.<расширение> (отдаёт /uploads/…), на Vercel — в Blob.
  * Фото шире 1920 px ужимаем (больше сайт не показывает). Имя = хэш содержимого: один файл дважды не ляжет.
  */
@@ -17,7 +17,8 @@ const TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png',
 const MAX = 20 * 1024 * 1024;
 
 export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
-  const user = await userCan(cookies, 'projects');
+  // Фото и файлы: «Страница проекта» (projects) и «Команда» (home).
+  const user = (await userCan(cookies, 'projects')) ?? (await userCan(cookies, 'home'));
   if (!user) return new Response('Нет доступа', { status: 403 });
   if (badOrigin(request)) return new Response('Bad origin', { status: 403 });
   try {

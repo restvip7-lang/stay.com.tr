@@ -1,0 +1,296 @@
+---
+/**
+ * Админка → «Команда» (Anuar 30.11.2026: «в админке команду тоже покажи, чтобы можно было изменения вносить,
+ * и на всех языках»). Сотрудники (порядок перетаскиванием = порядок на сайте), их офисы/отделы, тексты на 5 языках,
+ * фото (загрузка к нам на сервер), а также сами офисы и отделы. Сохраняется всё целиком в config/team.json.
+ */
+import { getTeam, LANG_OPTIONS } from '../lib/team';
+
+const data = { team: await getTeam(true), langs: LANG_OPTIONS };
+---
+<section class="card mt-6 p-6" id="team">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h2 class="text-xl font-medium">Команда</h2>
+      <p class="mt-1 max-w-3xl text-sm text-muted">Сотрудники на странице <a href="/ru/team/" target="_blank" class="underline">Команда</a> и их личные страницы. Порядок в списке = порядок внутри отдела на сайте (тяните строку). «Где работает» — офис или отдел; можно отметить несколько. «В карточке на объекте» — менеджер сменяется в блоке «Ваш менеджер» на странице объекта. Имя, должность, названия офисов и отделов — на 5 языках; где перевода нет, на сайте показывается английский, затем русский.</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <span data-tm-status class="text-sm text-muted"></span>
+      <button data-tm-add class="btn btn-ghost">Добавить сотрудника</button>
+      <button data-tm-save class="btn btn-accent">Сохранить</button>
+    </div>
+  </div>
+
+  <div class="mt-5 flex flex-wrap items-center gap-2 text-sm" data-tm-langs>
+    <span class="text-muted">Язык текстов:</span>
+    {['ru', 'en', 'tr', 'de', 'sr'].map((l) => <button type="button" data-l={l} class="rounded-full border border-line px-3 py-1 uppercase">{l}</button>)}
+  </div>
+
+  <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.3fr]">
+    <div>
+      <div class="flex gap-2">
+        <select data-tm-filter class="field"></select>
+        <input data-tm-search class="field" placeholder="Поиск по имени" />
+      </div>
+      <ol data-tm-list class="mt-3 grid max-h-[80vh] content-start gap-2 overflow-auto pr-1"></ol>
+    </div>
+    <form data-tm-form class="grid content-start gap-3" autocomplete="off">
+      <p data-tm-empty class="text-muted">Выберите сотрудника слева или добавьте нового.</p>
+      <div data-tm-fields class="hidden grid gap-3">
+        <div class="flex items-start gap-4">
+          <img data-tm-photo alt="" class="size-28 shrink-0 rounded-2xl bg-lavender-2 object-cover object-top" />
+          <div class="grid flex-1 gap-2">
+            <label class="label">Фото</label>
+            <input data-f="photo" class="field" placeholder="/media/… или ссылка https" />
+            <label class="btn btn-ghost w-fit cursor-pointer">Загрузить фото<input data-tm-upload type="file" accept="image/jpeg,image/png,image/webp,image/avif" class="hidden" /></label>
+          </div>
+        </div>
+        <div class="grid gap-3 md:grid-cols-2">
+          <div><label class="label">Имя <span data-lang-label></span></label><input data-t="name" class="field" /></div>
+          <div><label class="label">Должность <span data-lang-label></span></label><input data-t="role" class="field" /></div>
+          <div><label class="label">Адрес страницы (латиница, цифры, дефис)</label><input data-f="slug" class="field" pattern="[a-z0-9][a-z0-9-]*" /></div>
+          <div><label class="label">Телефон</label><input data-f="phone" class="field" placeholder="+90-530-178-29-16" /></div>
+          <div><label class="label">WhatsApp (ссылка)</label><input data-f="whatsapp" class="field" placeholder="https://api.whatsapp.com/send?phone=90…" /></div>
+          <div><label class="label">Почта</label><input data-f="email" class="field" type="email" /></div>
+        </div>
+        <div>
+          <label class="label">Где работает</label>
+          <div data-tm-places class="gap-6 text-sm sm:columns-2 [&>label]:mb-1 [&>label]:break-inside-avoid"></div>
+        </div>
+        <div>
+          <label class="label">Языки общения</label>
+          <div data-tm-spoken class="flex flex-wrap gap-x-4 gap-y-1 text-sm"></div>
+        </div>
+        <div class="flex flex-wrap gap-5 text-sm">
+          <label class="flex items-center gap-2"><input type="checkbox" data-f="onCard" class="size-4 accent-[#754be9]" /> В карточке на объекте</label>
+          <label class="flex items-center gap-2"><input type="checkbox" data-f="hidden" class="size-4 accent-[#754be9]" /> Скрыть с сайта</label>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <a data-tm-open target="_blank" class="text-sm underline">Открыть страницу сотрудника</a>
+          <button type="button" data-tm-del class="text-sm text-red-600 hover:underline">Удалить сотрудника</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <details class="mt-8">
+    <summary class="cursor-pointer font-medium">Офисы и отделы</summary>
+    <p class="mt-2 max-w-3xl text-sm text-muted">Вкладки на странице «Команда» — офисы, внутри офиса — отделы. Названия на выбранном выше языке. Пустой офис или отдел на сайте не показывается. Код (латиница) — часть адреса вкладки, после сохранения лучше не менять.</p>
+    <div data-tm-offices class="mt-4 grid gap-4"></div>
+    <button type="button" data-tm-add-office class="btn btn-ghost mt-4">Добавить офис</button>
+  </details>
+</section>
+
+<script type="application/json" id="admin-team" set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
+
+<script>
+  import { sortable, moveItem, sortHandle } from '../lib/adminSortable';
+  const src = document.getElementById('admin-team');
+  if (src) {
+    const { team, langs: spoken } = JSON.parse(src.textContent || '{}');
+    const offices: any[] = team.offices;
+    const list: any[] = team.members;
+    const q = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
+    const root = q('#team');
+    const $ = <T extends HTMLElement = HTMLElement>(s: string) => q<T>(s, root);
+    const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const t = (o: any, l: string) => o?.[l] || o?.en || o?.ru || '';
+    let cur = -1;
+    let lang = 'ru';
+    let filter = '';
+    let search = '';
+    let dirty = false;
+    const status = $('[data-tm-status]');
+    const touch = () => { dirty = true; status.textContent = 'Есть несохранённые изменения'; };
+    const btn = 'grid size-8 place-items-center rounded-full border border-line hover:border-ink disabled:opacity-30';
+
+    const placeList = () => offices.flatMap((o) => [
+      { id: o.id, label: t(o.name, 'ru') || o.id },
+      ...o.depts.map((d: any) => ({ id: `${o.id}/${d.id}`, label: `${t(o.name, 'ru') || o.id} → ${t(d.name, 'ru') || d.id}` })),
+    ]);
+    const placeLabel = (p: string) => placeList().find((x) => x.id === p)?.label ?? p;
+    const visible = (m: any) => (!filter || (filter === '-' ? !m.places.length : m.places.some((p: string) => p === filter || p.startsWith(filter + '/'))))
+      && (!search || `${m.name.ru || ''} ${m.name.en || ''}`.toLowerCase().includes(search));
+
+    function renderFilter() {
+      $<HTMLSelectElement>('[data-tm-filter]').innerHTML = `<option value="">Все (${list.length})</option>`
+        + offices.map((o) => `<option value="${esc(o.id)}"${filter === o.id ? ' selected' : ''}>${esc(t(o.name, 'ru') || o.id)}</option>`).join('')
+        + `<option value="-"${filter === '-' ? ' selected' : ''}>Без места (не видны на сайте)</option>`;
+    }
+    function renderList() {
+      $('[data-tm-list]').innerHTML = list.map((m, i) => !visible(m) ? '' : `<li data-sort data-i="${i}" class="flex items-center gap-2 rounded-2xl border p-2 ${i === cur ? 'border-accent bg-lavender-2' : 'border-line'} ${m.hidden ? 'opacity-50' : ''}">
+        ${sortHandle}${m.photo ? `<img src="${esc(m.photo)}" alt="" class="size-11 shrink-0 rounded-xl bg-lavender-2 object-cover object-top" loading="lazy">` : '<span class="size-11 shrink-0 rounded-xl bg-lavender-2"></span>'}
+        <button type="button" data-pick="${i}" class="min-w-0 flex-1 text-left"><span class="block truncate font-medium">${esc(m.name.ru || m.name.en || 'Без имени')}</span>
+          <span class="block truncate text-xs text-muted">${esc(m.role.ru || '')}${m.places.length ? ' · ' + esc(m.places.map(placeLabel).join(', ')) : ' · <b class="text-red-600">нет места</b>'}${m.onCard ? ' · на объекте' : ''}${m.hidden ? ' · скрыт' : ''}</span></button>
+        <button type="button" data-up="${i}" class="${btn} max-sm:hidden" ${i === 0 ? 'disabled' : ''} title="Выше">↑</button>
+        <button type="button" data-down="${i}" class="${btn} max-sm:hidden" ${i === list.length - 1 ? 'disabled' : ''} title="Ниже">↓</button></li>`).join('') || '<li class="text-muted">Никого не найдено.</li>';
+    }
+    function renderForm() {
+      const m = list[cur];
+      $('[data-tm-empty]').classList.toggle('hidden', !!m);
+      $('[data-tm-fields]').classList.toggle('hidden', !m);
+      root.querySelectorAll<HTMLElement>('[data-tm-langs] [data-l]').forEach((b) => { b.classList.toggle('bg-ink', b.dataset.l === lang); b.classList.toggle('text-white', b.dataset.l === lang); });
+      root.querySelectorAll<HTMLElement>('[data-lang-label]').forEach((s) => { s.textContent = `(${lang.toUpperCase()})`; });
+      if (!m) return;
+      root.querySelectorAll<HTMLInputElement>('[data-tm-form] [data-f]').forEach((f) => {
+        const k = f.dataset.f!;
+        if (f.type === 'checkbox') f.checked = !!m[k]; else f.value = m[k] ?? '';
+      });
+      root.querySelectorAll<HTMLInputElement>('[data-tm-form] [data-t]').forEach((f) => {
+        const o = m[f.dataset.t!] || {};
+        f.value = o[lang] ?? '';
+        f.placeholder = lang === 'ru' ? '' : (o.en || o.ru || '');
+      });
+      $<HTMLImageElement>('[data-tm-photo]').src = m.photo || '';
+      $('[data-tm-places]').innerHTML = placeList().map((p) => `<label class="flex items-center gap-2 ${p.id.includes('/') ? 'pl-5' : 'font-medium'}"><input type="checkbox" data-place="${esc(p.id)}" class="size-4 accent-[#754be9]" ${m.places.includes(p.id) ? 'checked' : ''}> ${esc(p.label.split(' → ').pop())}</label>`).join('');
+      $('[data-tm-spoken]').innerHTML = spoken.map(([c, n]: [string, string]) => `<label class="flex items-center gap-1.5"><input type="checkbox" data-spoken="${c}" class="size-4 accent-[#754be9]" ${m.langs.includes(c) ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+      $<HTMLAnchorElement>('[data-tm-open]').href = `/${lang}/team/${m.slug}/`;
+    }
+    function renderOffices() {
+      $('[data-tm-offices]').innerHTML = offices.map((o, oi) => `<div class="rounded-2xl border border-line p-4" data-oi="${oi}">
+        <div class="grid gap-3 md:grid-cols-[1fr_1fr_10rem_auto]">
+          <div><label class="label">Офис (${lang.toUpperCase()})</label><input data-o="name" class="field" value="${esc(o.name[lang] ?? '')}" placeholder="${esc(lang === 'ru' ? '' : t(o.name, 'en'))}"></div>
+          <div><label class="label">Город (${lang.toUpperCase()})</label><input data-o="city" class="field" value="${esc(o.city[lang] ?? '')}" placeholder="${esc(lang === 'ru' ? '' : t(o.city, 'en'))}"></div>
+          <div><label class="label">Код</label><input data-o="id" class="field" value="${esc(o.id)}"></div>
+          <div class="flex items-end gap-1 pb-1">
+            <button type="button" data-o-up class="${btn}" ${oi === 0 ? 'disabled' : ''} title="Левее">↑</button>
+            <button type="button" data-o-down class="${btn}" ${oi === offices.length - 1 ? 'disabled' : ''} title="Правее">↓</button>
+            <button type="button" data-o-del class="${btn} text-red-600" title="Удалить офис">✕</button>
+          </div>
+        </div>
+        <div class="mt-3 grid gap-2 pl-4">
+          ${o.depts.map((d: any, di: number) => `<div class="grid items-end gap-2 md:grid-cols-[1fr_10rem_auto]" data-di="${di}">
+            <div><label class="label">Отдел (${lang.toUpperCase()})</label><input data-d="name" class="field" value="${esc(d.name[lang] ?? '')}" placeholder="${esc(lang === 'ru' ? '' : t(d.name, 'en'))}"></div>
+            <div><label class="label">Код</label><input data-d="id" class="field" value="${esc(d.id)}"></div>
+            <div class="flex gap-1 pb-1">
+              <button type="button" data-d-up class="${btn}" ${di === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" data-d-down class="${btn}" ${di === o.depts.length - 1 ? 'disabled' : ''}>↓</button>
+              <button type="button" data-d-del class="${btn} text-red-600" title="Удалить отдел">✕</button>
+            </div></div>`).join('')}
+          <button type="button" data-d-add class="w-fit text-sm text-accent hover:underline">+ отдел</button>
+        </div></div>`).join('');
+    }
+    const render = () => { renderFilter(); renderList(); renderForm(); };
+    const renamePlace = (from: string, to: string) => {
+      if (from === to) return;
+      for (const m of list) m.places = m.places.map((p: string) => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p));
+    };
+    const dropPlace = (id: string) => { for (const m of list) m.places = m.places.filter((p: string) => p !== id && !p.startsWith(id + '/')); };
+
+    $('[data-tm-list]').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pick],[data-up],[data-down]');
+      if (!b) return;
+      if (b.dataset.pick) cur = Number(b.dataset.pick);
+      const swap = (a: number, c: number) => { [list[a], list[c]] = [list[c], list[a]]; if (cur === a) cur = c; else if (cur === c) cur = a; touch(); };
+      if (b.dataset.up) swap(Number(b.dataset.up), Number(b.dataset.up) - 1);
+      if (b.dataset.down) swap(Number(b.dataset.down), Number(b.dataset.down) + 1);
+      renderList(); renderForm();
+    });
+    sortable($('[data-tm-list]'), (from, to) => {
+      // В списке могут быть видны не все (фильтр): переводим позиции строк в индексы общего списка.
+      const idx = [...$('[data-tm-list]').querySelectorAll<HTMLElement>('li[data-i]')].map((li) => Number(li.dataset.i)).sort((a, b) => a - b);
+      const picked = list[cur];
+      moveItem(list, idx[from], idx[to]);
+      cur = picked ? list.indexOf(picked) : -1;
+      touch(); renderList();
+    });
+    $('[data-tm-filter]').addEventListener('change', (e) => { filter = (e.target as HTMLSelectElement).value; renderList(); });
+    $('[data-tm-search]').addEventListener('input', (e) => { search = (e.target as HTMLInputElement).value.trim().toLowerCase(); renderList(); });
+    $('[data-tm-form]').addEventListener('input', (e) => {
+      const f = e.target as HTMLInputElement;
+      const m = list[cur];
+      if (!m) return;
+      if (f.dataset.f) m[f.dataset.f] = f.type === 'checkbox' ? f.checked : f.dataset.f === 'slug' ? f.value.trim().toLowerCase() : f.value;
+      if (f.dataset.f === 'photo') $<HTMLImageElement>('[data-tm-photo]').src = f.value;
+      if (f.dataset.t) m[f.dataset.t] = { ...(m[f.dataset.t] || {}), [lang]: f.value };
+      if (f.dataset.place) m.places = f.checked ? [...new Set([...m.places, f.dataset.place])] : m.places.filter((p: string) => p !== f.dataset.place);
+      if (f.dataset.spoken) m.langs = f.checked ? [...new Set([...m.langs, f.dataset.spoken])] : m.langs.filter((l: string) => l !== f.dataset.spoken);
+      touch(); renderList();
+    });
+    $('[data-tm-upload]').addEventListener('change', async (e) => {
+      const inp = e.target as HTMLInputElement;
+      const file = inp.files?.[0];
+      const m = list[cur];
+      if (!file || !m) return;
+      status.textContent = `Загружаю ${file.name}…`;
+      const fd = new FormData(); fd.append('file', file);
+      const r = await fetch('/api/admin/upload', { method: 'POST', body: fd }).then((x) => x.json()).catch(() => ({ ok: false, error: 'нет связи' }));
+      inp.value = '';
+      if (!r.ok) { status.textContent = `Не загрузилось: ${r.error}`; return; }
+      m.photo = r.url; touch(); renderList(); renderForm();
+      status.textContent = 'Фото загружено. Не забудьте «Сохранить».';
+    });
+    $('[data-tm-langs]').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-l]'); if (b) { lang = b.dataset.l!; renderForm(); renderOffices(); } });
+    $('[data-tm-add]').addEventListener('click', () => {
+      list.unshift({ slug: `new-${Date.now().toString(36)}`, name: { ru: 'Новый сотрудник' }, role: {}, photo: '', phone: '', whatsapp: '', email: '', langs: [], places: filter && filter !== '-' ? [filter] : [], onCard: false, hidden: true });
+      cur = 0; lang = 'ru'; touch(); render();
+      $<HTMLInputElement>('[data-t="name"]').select();
+    });
+    $('[data-tm-del]').addEventListener('click', () => {
+      const m = list[cur];
+      if (!m || !confirm(`Удалить «${m.name.ru || m.name.en}»? Изменение вступит в силу после «Сохранить».`)) return;
+      list.splice(cur, 1); cur = -1; touch(); render();
+    });
+
+    // Офисы и отделы
+    const box = $('[data-tm-offices]');
+    box.addEventListener('change', (e) => {
+      const f = e.target as HTMLInputElement;
+      const o = offices[Number(f.closest<HTMLElement>('[data-oi]')!.dataset.oi)];
+      const dEl = f.closest<HTMLElement>('[data-di]');
+      if (f.dataset.o === 'id' || f.dataset.d === 'id') {
+        const v = f.value.trim().toLowerCase();
+        if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(v)) { status.textContent = 'Код — латиница, цифры и дефис.'; f.value = dEl ? o.depts[Number(dEl.dataset.di)].id : o.id; return; }
+        if (dEl) { const d = o.depts[Number(dEl.dataset.di)]; renamePlace(`${o.id}/${d.id}`, `${o.id}/${v}`); d.id = v; }
+        else { renamePlace(o.id, v); o.id = v; }
+      }
+      touch(); render();
+    });
+    box.addEventListener('input', (e) => {
+      const f = e.target as HTMLInputElement;
+      const o = offices[Number(f.closest<HTMLElement>('[data-oi]')!.dataset.oi)];
+      const dEl = f.closest<HTMLElement>('[data-di]');
+      if (f.dataset.o === 'name' || f.dataset.o === 'city') o[f.dataset.o] = { ...o[f.dataset.o], [lang]: f.value };
+      if (f.dataset.d === 'name' && dEl) { const d = o.depts[Number(dEl.dataset.di)]; d.name = { ...d.name, [lang]: f.value }; }
+      if (f.dataset.o !== 'id' && f.dataset.d !== 'id') touch();
+    });
+    box.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button');
+      if (!b) return;
+      const oi = Number(b.closest<HTMLElement>('[data-oi]')!.dataset.oi);
+      const o = offices[oi];
+      const di = Number(b.closest<HTMLElement>('[data-di]')?.dataset.di ?? -1);
+      const sw = (arr: any[], a: number, c: number) => { [arr[a], arr[c]] = [arr[c], arr[a]]; };
+      if (b.hasAttribute('data-o-up')) sw(offices, oi, oi - 1);
+      if (b.hasAttribute('data-o-down')) sw(offices, oi, oi + 1);
+      if (b.hasAttribute('data-o-del')) { if (!confirm(`Удалить офис «${t(o.name, 'ru')}»? Сотрудники останутся, но без этого места.`)) return; dropPlace(o.id); offices.splice(oi, 1); }
+      if (b.hasAttribute('data-d-up')) sw(o.depts, di, di - 1);
+      if (b.hasAttribute('data-d-down')) sw(o.depts, di, di + 1);
+      if (b.hasAttribute('data-d-del')) { if (!confirm(`Удалить отдел «${t(o.depts[di].name, 'ru')}»?`)) return; dropPlace(`${o.id}/${o.depts[di].id}`); o.depts.splice(di, 1); }
+      if (b.hasAttribute('data-d-add')) o.depts.push({ id: `dept-${o.depts.length + 1}`, name: { ru: 'Новый отдел' } });
+      touch(); renderOffices(); render();
+    });
+    $('[data-tm-add-office]').addEventListener('click', () => {
+      offices.push({ id: `office-${offices.length + 1}`, name: { ru: 'Новый офис' }, city: {}, depts: [] });
+      touch(); renderOffices(); render();
+    });
+
+    $('[data-tm-save]').addEventListener('click', async () => {
+      const bad = list.find((m) => !/^[a-z0-9][a-z0-9-]{0,60}$/.test(m.slug) || !String(m.name.ru || m.name.en || '').trim());
+      if (bad) { status.textContent = `Проверьте «${bad.name.ru || bad.name.en || 'без имени'}»: нужно имя и адрес страницы латиницей.`; return; }
+      const slugs = list.map((m) => m.slug);
+      if (new Set(slugs).size !== slugs.length) { status.textContent = 'Адреса страниц сотрудников повторяются.'; return; }
+      const oids = offices.map((o) => o.id);
+      if (new Set(oids).size !== oids.length) { status.textContent = 'Коды офисов повторяются.'; return; }
+      status.textContent = 'Сохраняю…';
+      const res = await fetch('/api/admin/team', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ team: { offices, members: list } }) });
+      const r = await res.json().catch(() => ({ ok: false, error: res.statusText }));
+      dirty = !r.ok;
+      const lost = r.ok ? list.length - r.saved.members.length : 0;
+      status.textContent = r.ok ? `Сохранено: ${r.saved.members.length} сотрудников, ${r.saved.offices.length} офисов${lost ? ` (не сохранено ${lost} — проверьте имя и адрес)` : ''}. На сайте — в течение минуты.` : 'Ошибка: ' + (r.error || res.status);
+    });
+    window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+    renderOffices();
+    render();
+  }
+</script>

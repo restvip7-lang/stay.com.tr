@@ -117,49 +117,8 @@ export const ABOUT_RU_HTML = about.html;
 export const ABOUT_IMAGE = about.image;
 export const ABOUT_VIDEO = about.video;
 
-/* ---------- Команда ---------- */
+/* ---------- Команда: состав, офисы и отделы — src/lib/team.ts (правится в админке) ---------- */
 
-const LANG_CODES: Record<string, string> = {
-  'русский': 'ru', 'английский': 'en', 'турецкий': 'tr', 'немецкий': 'de', 'украинский': 'uk', 'арабский': 'ar',
-};
-
-export interface Member {
-  slug: string;
-  name: L;
-  photo: string;
-  phone: string | null;
-  whatsapp: string | null;
-  email: string | null;
-  langs: string[];
-}
-
-const LATIN: Record<string, [string, string]> = {
-  'Ульяна Коркмаз': ['ulyana-korkmaz', 'Ulyana Korkmaz'],
-  'Наталья Лихошапка': ['natalia-likhoshapka', 'Natalia Likhoshapka'],
-  'Самет Гёльгелен': ['samet-golgelen', 'Samet Gölgelen'],
-  'Юлия Лега': ['yulia-lega', 'Yulia Lega'],
-  'Елена Тебенко': ['elena-tebenko', 'Elena Tebenko'],
-  'Ильмира Алиева': ['ilmira-alieva', 'Ilmira Alieva'],
-  'Салих Хамут': ['salih-hamut', 'Salih Hamut'],
-  'Вероника Панфиленко': ['veronika-panfilenko', 'Veronika Panfilenko'],
-  'Ольга Кувшинова': ['olga-kuvshinova', 'Olga Kuvshinova'],
-};
-
-export const TEAM: Member[] = (about.team as Record<string, string>[]).map((m) => {
-  const [slug, latin] = LATIN[m.name] ?? [m.name.toLowerCase().replace(/\s+/g, '-'), m.name];
-  const phone = m['Телефон'] && !m['Телефон'].startsWith('http') ? m['Телефон'] : null;
-  return {
-    slug,
-    name: { ru: m.name, en: latin, tr: latin, de: latin, sr: latin },
-    photo: m.photo,
-    phone,
-    whatsapp: m.whatsapp || null,
-    email: m['E-mail'] || null,
-    langs: (m['Языки'] || '').split(',').map((s) => LANG_CODES[s.trim()]).filter(Boolean),
-  };
-});
-
-export const memberBySlug = (slug: string) => TEAM.find((m) => m.slug === slug) ?? null;
 
 /** Язык общения на языке страницы: «турецкий, русский…». */
 export function langNames(lang: Lang, codes: string[]): string {

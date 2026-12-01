@@ -10,7 +10,8 @@ import { translatedIds } from './api';
 import { allServices, serviceUrl } from './services';
 import { BLOG_CATS, blogUrl, postsOf } from './blog';
 import { getNewsL } from './api';
-import { TEAM, EDITORIAL } from '../content/company';
+import { EDITORIAL } from '../content/company';
+import { getTeam } from './team';
 import { allLangs, someLangs } from './page';
 
 export const KINDS = ['categories', 'stay-projects', 'objects', 'complexes', 'blog', 'static'] as const;
@@ -138,7 +139,7 @@ export async function urlsOf(kind: Kind, lang: Lang): Promise<Url[]> {
   const paths = [
     `/${lang}/`, `/${lang}/about/`, `/${lang}/team/`, `/${lang}/reviews/`, `/${lang}/contacts/`, `/${lang}/prive/`, `/${lang}/stay-projects/`, serviceUrl(lang),
     ...(await allServices(lang)).map((s) => serviceUrl(lang, s.slug)),
-    ...TEAM.map((m) => `/${lang}/team/${m.slug}/`), `/${lang}/team/${EDITORIAL.slug}/`,
+    ...(await getTeam()).members.map((m) => `/${lang}/team/${m.slug}/`), `/${lang}/team/${EDITORIAL.slug}/`,
   ];
   return paths.map((loc) => ({ loc, lastmod: d, alts: allLangs(loc) }));
 }
