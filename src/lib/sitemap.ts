@@ -3,7 +3,7 @@
  * (пороги — как на самих страницах), у каждой — hreflang-альтернативы и lastmod.
  */
 import { LANGS, SITE, HREFLANG, type Lang } from '../i18n/config';
-import { getItems, getItemsWithSold, getUnits, getComplexes, getOurComplexes, filtered, noFilters, catUrl, itemUrl, complexUrl, INDEX_MIN, type Cat } from './catalog';
+import { getItems, getItemsWithSold, getUnits, getComplexes, adminerProjects, getOurComplexes, filtered, noFilters, catUrl, itemUrl, complexUrl, INDEX_MIN, type Cat } from './catalog';
 import { ownUrl } from './ownUrl';
 import { TYPES } from './segments';
 import { translatedIds } from './api';
@@ -70,7 +70,8 @@ export async function categoryCounts(): Promise<{ cat: Cat; n: number }[]> {
 export async function indexableCats(): Promise<{ cat: Cat; complexes?: boolean }[]> {
   const out: { cat: Cat; complexes?: boolean }[] = (await categoryCounts()).filter((c) => c.n >= INDEX_MIN).map((c) => ({ cat: c.cat }));
   const cx = new Map<string, { cat: Cat; n: number }>();
-  for (const c of await getComplexes()) {
+  // Страницы «Новостройки» гео — по новостройкам-проектам adminer (как в списке).
+  for (const c of await adminerProjects()) {
     const geos: Cat[] = [{ country: c.country }, { country: c.country, city: c.city }];
     if (c.district) geos.push({ country: c.country, city: c.city, district: c.district });
     for (const g of geos) {

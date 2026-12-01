@@ -8,6 +8,7 @@ import { COUNTRIES, WORLD, cityBySlug, countryBySlug, districtBySlug, type GeoCi
 import { COMPLEX_WORDS, DEAL_WORDS, FEATURE_WORDS, PROPERTY_WORDS, TYPE_WORDS, typeWithFeature, type Deal, type FeatureSlug, type TypeSlug } from './segments';
 import type { Cat, Stats } from './catalog';
 import { moneyL, numL, pluralL, monthYearL } from './format';
+import { NEW_PROJECT_WORD, areaRange, type ProjInfo } from './newProject';
 
 export interface Geo { country: GeoCountry; city: GeoCity | null; district: GeoDistrict | null }
 
@@ -606,31 +607,35 @@ export function catFaq(lang: Lang, cat: Cat, s: Stats): Faq[] {
 
 /* ---------- Объект ---------- */
 
-export function itemMeta(lang: Lang, x: { type: TypeSlug; rooms: string | null; area: number | null; price: number | null; id: string; deal: Deal }, g: Geo, descText: string): { title: string; h1: string; description: string } {
-  const tw = TYPE_WORDS[lang][x.type];
-  const rooms = x.rooms ? ` ${x.rooms}` : '';
-  const area = x.area ? `${numL(lang, x.area)} ${lang === 'ru' ? 'м²' : 'm²'}` : '';
+export function itemMeta(lang: Lang, x: { type: TypeSlug; rooms: string | null; area: number | null; price: number | null; id: string; deal: Deal; proj?: ProjInfo }, g: Geo, descText: string): { title: string; h1: string; description: string } {
+  // Новостройка-проект adminer: «Новый проект 1+1, 2+1, 55–175 м²», цена «от».
+  const p = x.proj ?? null;
+  const tw = { ...TYPE_WORDS[lang][x.type], ...(p ? { one: NEW_PROJECT_WORD[lang] } : {}) };
+  const rooms = p ? (p.rooms.length ? ` ${p.rooms.join(', ')}` : '') : x.rooms ? ` ${x.rooms}` : '';
+  const m2 = lang === 'ru' ? 'м²' : 'm²';
+  const FROM: Record<Lang, (s: string) => string> = { ru: (s) => `от ${s}`, en: (s) => `from ${s}`, tr: (s) => `${s}+`, de: (s) => `ab ${s}`, sr: (s) => `od ${s}` };
+  const area = p ? areaRange(lang, p, m2, FROM[lang]) ?? '' : x.area ? `${numL(lang, x.area)} ${m2}` : '';
   const price = moneyL(lang, x.price);
   const gin = geoIn(lang, g);
   const name = geoName(lang, g);
   const rent = x.deal === 'rent';
   const T: Record<Lang, () => { title: string; h1: string }> = {
-    ru: () => ({ title: `${tw.one}${rooms} ${gin}${area ? `, ${area}` : ''}${price ? ` — ${rent ? 'снять за' : 'купить за'} ${price}${rent ? '/мес' : ''}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
-    en: () => ({ title: `${tw.one}${rooms} ${gin}${area ? `, ${area}` : ''}${price ? ` — ${rent ? 'rent for' : 'buy for'} ${price}${rent ? '/mo' : ''}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
-    tr: () => ({ title: `${cap(gin)} ${rent ? 'kiralık' : 'satılık'} ${tw.one.toLocaleLowerCase('tr')}${rooms}${area ? `, ${area}` : ''}${price ? ` — ${price}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
-    de: () => ({ title: `${tw.one}${rooms} ${gin}${area ? `, ${area}` : ''}${price ? ` — ${rent ? 'mieten für' : 'kaufen für'} ${price}${rent ? '/Monat' : ''}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
-    sr: () => ({ title: `${tw.one}${rooms} ${gin}${area ? `, ${area}` : ''}${price ? ` — ${rent ? 'najam za' : 'kupite za'} ${price}${rent ? '/mes.' : ''}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
+    ru: () => ({ title: `${tw.one}${rooms} ${gin}${area ? `, ${area}` : ''}${price ? ` — ${rent ? 'снять за' : p ? 'цены от' : 'купить за'} ${price}${rent ? '/мес' : ''}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
+    en: () => ({ title: `${tw.one}${rooms} ${gin}${area ? `, ${area}` : ''}${price ? ` — ${rent ? 'rent for' : p ? 'prices from' : 'buy for'} ${price}${rent ? '/mo' : ''}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
+    tr: () => ({ title: `${cap(gin)} ${rent ? 'kiralık' : 'satılık'} ${tw.one.toLocaleLowerCase('tr')}${rooms}${area ? `, ${area}` : ''}${price ? ` — ${p ? `${price}'dan başlayan fiyatlar` : price}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
+    de: () => ({ title: `${tw.one}${rooms} ${gin}${area ? `, ${area}` : ''}${price ? ` — ${rent ? 'mieten für' : p ? 'Preise ab' : 'kaufen für'} ${price}${rent ? '/Monat' : ''}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
+    sr: () => ({ title: `${tw.one}${rooms} ${gin}${area ? `, ${area}` : ''}${price ? ` — ${rent ? 'najam za' : p ? 'cene od' : 'kupite za'} ${price}${rent ? '/mes.' : ''}` : ''} (ID ${x.id})`, h1: `${tw.one}${rooms}${area ? `, ${area}` : ''}, ${name}` }),
   };
   const t = T[lang]();
   const d = descText.replace(/\s+/g, ' ').trim();
   // Короткое описание из API не годится для сниппета — собираем из характеристик (ТЗ 5.1).
   const pr = price ? `${price}${rent ? { ru: '/мес', en: '/mo', tr: '/ay', de: '/Monat', sr: '/mes.' }[lang] : ''}` : '';
   const tmpl: Record<Lang, string> = {
-    ru: `${t.h1}${pr ? `, цена ${pr}` : ''}. ${rent ? 'Долгосрочная аренда' : 'Продажа'} от Stay Property: фото, характеристики и расположение. ID ${x.id}.`,
-    en: `${t.h1}${pr ? `, price ${pr}` : ''}. ${rent ? 'Long-term rental' : 'For sale'} from Stay Property: photos, specifications and location. ID ${x.id}.`,
+    ru: `${t.h1}${pr ? `, ${p ? 'цены от' : 'цена'} ${pr}` : ''}. ${rent ? 'Долгосрочная аренда' : 'Продажа'} от Stay Property: фото, характеристики и расположение. ID ${x.id}.`,
+    en: `${t.h1}${pr ? `, ${p ? 'prices from' : 'price'} ${pr}` : ''}. ${rent ? 'Long-term rental' : 'For sale'} from Stay Property: photos, specifications and location. ID ${x.id}.`,
     tr: `${t.h1}${pr ? `, fiyat ${pr}` : ''}. Stay Property'den ${rent ? 'uzun dönem kiralık' : 'satılık'}: fotoğraflar, özellikler ve konum. ID ${x.id}.`,
-    de: `${t.h1}${pr ? `, Preis ${pr}` : ''}. ${rent ? 'Langzeitmiete' : 'Zum Kauf'} bei Stay Property: Fotos, Ausstattung und Lage. ID ${x.id}.`,
-    sr: `${t.h1}${pr ? `, cena ${pr}` : ''}. ${rent ? 'Dugoročni najam' : 'Prodaja'} — Stay Property: fotografije, karakteristike i lokacija. ID ${x.id}.`,
+    de: `${t.h1}${pr ? `, ${p ? 'Preise ab' : 'Preis'} ${pr}` : ''}. ${rent ? 'Langzeitmiete' : 'Zum Kauf'} bei Stay Property: Fotos, Ausstattung und Lage. ID ${x.id}.`,
+    sr: `${t.h1}${pr ? `, ${p ? 'cene od' : 'cena'} ${pr}` : ''}. ${rent ? 'Dugoročni najam' : 'Prodaja'} — Stay Property: fotografije, karakteristike i lokacija. ID ${x.id}.`,
   };
   const desc = d.length >= 80 ? d : tmpl[lang];
   return { ...t, description: desc.length > 160 ? desc.slice(0, 159).replace(/\s+\S*$/, '') + '…' : desc };

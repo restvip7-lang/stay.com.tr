@@ -74,6 +74,32 @@ test('карточка объекта и проданный объект по п
   assert.match(usd.text, /150[\s\u00a0\u202f]000 USD/, 'исходная цена в долларах');
 });
 
+test('новостройка-проект: в каталоге и на своей странице — проектом, в «Новостройках» — карточкой проекта', async () => {
+  const one = await get('/ru/turkey/alanya/oba/sale/id111');
+  assert.equal(one.status, 200);
+  assert.match(one.text, /Новый проект 1\+1, 2\+1, 3\+1, 55–175 м²/, 'H1 проекта');
+  assert.match(one.text, /от 145[\s\u00a0\u202f]500[\s\u00a0\u202f]*€/, 'цена «от»');
+  assert.match(one.text, /Квартиры, Дуплексы/, 'вид недвижимости');
+  assert.doesNotMatch(one.text, /Квартира 1\+1/, 'не квартира');
+  // В каталоге новостроек сначала идут квартиры замороженных ЖК, поэтому ищем по страницам.
+  let cat = null;
+  for (let n = 1; n <= 10 && !cat; n++) {
+    const r = await get(`/ru/turkey/alanya/oba/sale/apartments/new/${n > 1 ? `page-${n}/` : ''}`);
+    if (r.status !== 200) break;
+    if (/\/sale\/id111/.test(r.text)) cat = r;
+  }
+  assert.ok(cat, 'в каталоге новостроек');
+  assert.match(cat.text, /Планировки: 1\+1, 2\+1, 3\+1/);
+  const cx = await get('/ru/turkey/sale/complexes/');
+  assert.equal(cx.status, 200);
+  assert.match(cx.text, /\/ru\/turkey\/alanya\/oba\/sale\/id111/, 'в «Новостройках» карточка ведёт на страницу проекта');
+  assert.match(cx.text, /ID P550/);
+  // Ссылки на наши ЖК в меню и подвале остаются; в самих карточках списка — только проекты adminer.
+  const cards = cx.text.match(/<article[\s\S]*?<\/article>/g) ?? [];
+  assert.ok(cards.length > 0, 'карточки в списке');
+  assert.ok(cards.every((c) => !/\/sale\/complexes\/[a-z0-9-]+\/?"/.test(c)), 'старых ЖК в списке нет');
+});
+
 test('robots.txt и sitemap (проданный остаётся в sitemap)', async () => {
   assert.equal((await get('/robots.txt')).status, 200);
   assert.equal((await get('/sitemap.xml')).status, 200);

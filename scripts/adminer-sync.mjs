@@ -24,6 +24,7 @@
  *  - продажа/аренда — по названию термина offer_type; ЖК («Проекты StayProperty») в каталог не идут, их список — в projects.json;
  *  - дубли ЖК с кодами DP…/RP… (тот же ЖК обычным объектом) скрываем;
  *  - stay_com_tr = N → объекта на сайте нет (Y или пусто — показываем);
+ *  - новостройка-проект: тип «Новые проекты» среди любых типов → newProject, все планировки, price_from, area_from/area_to;
  *  - отметки базы: prive → PRIVE, stay_object → «Объект Stay», citizenship / residence_permit → «Гражданство» / «ВНЖ»,
  *    relevance = sold → «Продано». Ручные отметки админки сайта по-прежнему действуют поверх;
  *  - адреса не меняются: объект с тем же refno, что был в снимке Portfolio, сохраняет прежний номер (id-map.json).
@@ -261,6 +262,8 @@ const currencyOf = (s) => { if (!s) return null; const t = String(s).trim(); if 
 export const normRef = (v) => String(v ?? '').toUpperCase().replace(/\s+/g, '').trim();
 const normTitle = (s) => String(s ?? '').toLowerCase().replace(/[^a-zа-я0-9]+/gi, ' ').trim();
 const PROJECT_TERMS = new Set([131, 417]);
+/** «Новые проекты» в справочнике object_type (дубли терминов с id 400+ узнаём по названию). */
+const NEW_PROJECT_TERMS = new Set([133]);
 
 const SKIP_META = /^(_|object_gallery|sales_cost|price|currency|refno|latitude|longitude|lat$|lng$|map|video|youtube|i18n|content|title|description|post_)/i;
 function extraMeta(meta) {
@@ -360,6 +363,13 @@ async function readObject(it) {
   // Сайт считает и показывает цену в евро: пересчитываем по курсу, исходную цену храним рядом.
   const price = priceRaw ? toEur(priceRaw, currency, RATES) : priceRaw;
   const modified = d.post_modified_gmt || d.post_modified || it.post_modified_gmt || it.post_modified || null;
+  // Новостройка-проект (как на stayproperty.com): тип «Новые проекты» (термин 133) — любой из типов объекта, не только первый.
+  // У проекта несколько планировок, цена «от» (price_from = Y) и площадь «от–до» (area_from / area_to).
+  const typesEn = labels('object_type', 'en');
+  const newProject = typeIds.some((t) => NEW_PROJECT_TERMS.has(t)) || typesEn.some((s) => /new\s*project/i.test(s));
+  const roomsAll = labels('rooms_layout', 'en').sort((a, b) => (parseFloat(a) || 99) - (parseFloat(b) || 99));
+  const areaFrom = num(one(meta.area_from));
+  const areaTo = num(one(meta.area_to));
   const card = {
     id: String(id),
     adminerId: String(id),
@@ -395,6 +405,14 @@ async function readObject(it) {
     imageUrl: gallery[0] || thumb,
     detailUrl: `/${operation}/${id}?source=adminer&language=ru`,
     langs: LANGS.filter((l) => tr[l]?.title),
+    ...(typesEn.length > 1 ? { propertyTypes: typesEn } : {}),
+    ...(newProject ? { newProject: true } : {}),
+    ...(roomsAll.length > 1 ? { roomLabels: roomsAll } : {}),
+    ...(yes(meta.price_from) ? { priceFrom: true } : {}),
+    ...(areaFrom ? { areaFrom } : {}),
+    ...(areaTo ? { areaTo } : {}),
+    // Названия проекта на других языках — для списка «Новостройки» (в карточке каталога название собирает сайт).
+    ...(newProject ? { titles: Object.fromEntries(LANGS.filter((l) => tr[l]?.title).map((l) => [l, tr[l].title])) } : {}),
     modified,
   };
   const detail = {

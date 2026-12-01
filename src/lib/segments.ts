@@ -110,6 +110,8 @@ export interface FeatureInput {
   sea: number | null;
   bedrooms: number | null;
   unit: boolean;
+  /** Тип «Новые проекты» среди любых типов объекта adminer (не только первого). */
+  newProject?: boolean;
   citizenship: boolean;
 }
 
@@ -120,6 +122,7 @@ export interface FeatureInput {
 export const THRESHOLDS = { citizenship: 400_000, residence: 200_000, nearSea: 500, firstLine: 150, cheapSale: 60_000, cheapRent: 700, luxury: 500_000 };
 
 const NEW_TYPES = new Set(['New Project', 'New Projects', 'StayProperty Project']);
+const isNew = (x: FeatureInput) => x.unit || !!x.newProject || NEW_TYPES.has(x.rawType ?? '');
 const INV_TYPES = new Set(['Apartments (inv)', 'Townhouse (inv)', 'Hotel Apartments']);
 const LIVING = new Set<TypeSlug>(['apartments', 'villas', 'penthouses', 'duplexes', 'townhouses']);
 
@@ -141,15 +144,15 @@ export const FEATURES: FeatureDef[] = [
   { slug: 'first-line', deals: ['sale', 'rent'], test: (x) => (!!x.sea && x.sea <= THRESHOLDS.firstLine) || /перв(ая|ой)\s+(берегов\w+\s+)?лини/i.test(x.title) },
   { slug: 'citizenship', deals: ['sale'], countries: ['turkey'], test: (x) => x.citizenship || (!!x.price && x.price >= THRESHOLDS.citizenship) },
   { slug: 'residence-permit', deals: ['sale'], countries: ['turkey'], livingOnly: true, test: (x) => !!x.price && x.price >= THRESHOLDS.residence },
-  { slug: 'installment', deals: ['sale'], test: (x) => x.unit || NEW_TYPES.has(x.rawType ?? '') || /рассрочк/i.test(x.title) },
-  { slug: 'from-developer', deals: ['sale'], test: (x) => x.unit || NEW_TYPES.has(x.rawType ?? '') },
+  { slug: 'installment', deals: ['sale'], test: (x) => isNew(x) || /рассрочк/i.test(x.title) },
+  { slug: 'from-developer', deals: ['sale'], test: isNew },
   { slug: 'resale', deals: ['sale'], test: (x) => x.rawType === 'Resale Property' || /вторичн/i.test(x.title) },
   { slug: 'furnished', deals: ['sale', 'rent'], livingOnly: true, test: (x) => /мебел|furnish/i.test(x.title) },
   { slug: 'with-pool', deals: ['sale', 'rent'], test: (x) => /бассейн|pool/i.test(x.title) },
   { slug: 'luxury', deals: ['sale', 'rent'], test: (x) => (x.deal === 'sale' && !!x.price && x.price >= THRESHOLDS.luxury) || /люкс|элитн|премиум|роскош|luxury/i.test(x.title) },
   { slug: 'cheap', deals: ['sale', 'rent'], test: (x) => !!x.price && x.price <= (x.deal === 'sale' ? THRESHOLDS.cheapSale : THRESHOLDS.cheapRent) },
   { slug: 'investment', deals: ['sale'], test: (x) => INV_TYPES.has(x.rawType ?? '') || /инвест/i.test(x.title) },
-  { slug: 'new', deals: ['sale'], test: (x) => x.unit || NEW_TYPES.has(x.rawType ?? '') },
+  { slug: 'new', deals: ['sale'], test: isNew },
   { slug: '1-bedroom', deals: ['sale', 'rent'], livingOnly: true, test: bed(1) },
   { slug: '2-bedrooms', deals: ['sale', 'rent'], livingOnly: true, test: bed(2) },
   { slug: '3-bedrooms', deals: ['sale', 'rent'], livingOnly: true, test: bed(3) },

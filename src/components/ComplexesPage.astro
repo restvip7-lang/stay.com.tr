@@ -12,7 +12,7 @@ import { t } from '../i18n/ui';
 import { SITE } from '../i18n/config';
 import Icon from './Icon.astro';
 import Img from './Img.astro';
-import { getComplexes, isOurComplex, isPublicComplex, matchComplex, catUrl, complexUrl, filtered, noFilters, rangesOf, INDEX_MIN, complexPageCount, complexPageSlice, type Cat } from '../lib/catalog';
+import { getComplexes, adminerProjects, isPublicComplex, matchComplex, catUrl, complexUrl, filtered, noFilters, rangesOf, INDEX_MIN, complexPageCount, complexPageSlice, type Cat } from '../lib/catalog';
 import { cityBySlug, districtBySlug } from '../lib/geo';
 import { complexesMeta, geoOf, geoIn } from '../lib/seo';
 import { complexFaq } from '../lib/complexText';
@@ -25,12 +25,13 @@ const { cat, page } = Astro.props;
 const lang = Astro.locals.lang ?? 'ru';
 const d = t(lang);
 const g = geoOf(cat);
-// PRIVE-ЖК в «Новостройках» не показываем — они только в разделе PRIVE; наши проекты (даже PRIVE) показываем (Anuar 26.11.2026).
-// Вместо них наверху золотая плашка «Проекты PRIVE — N ЖК» со ссылкой в раздел PRIVE.
+// Список — только новостройки-проекты из adminer (Anuar 01.12.2026: «оставить только новостройки из админера, это актуальные данные»),
+// без наших проектов (они в STAY PROJECTS и находятся через фильтр) и без PRIVE. Старые ЖК из замороженной копии в список не идут.
+// PRIVE-ЖК — по-прежнему золотая плашка «Проекты PRIVE — N ЖК» со ссылкой в раздел PRIVE.
 const isPublic = isPublicComplex;
-const geoAll = (await getComplexes()).filter((x) => matchComplex(x, cat));
-const priveHere = geoAll.filter((x) => !isPublic(x));
-const all = geoAll.filter(isPublic).sort((a, b) => Number(isOurComplex(b)) - Number(isOurComplex(a)) || (a.priceFrom ?? Infinity) - (b.priceFrom ?? Infinity));
+const priveHere = (await getComplexes()).filter((x) => matchComplex(x, cat) && !isPublic(x));
+const projAll = await adminerProjects();
+const all = projAll.filter((x) => matchComplex(x, cat)).sort((a, b) => (a.priceFrom ?? Infinity) - (b.priceFrom ?? Infinity));
 const PRIVE_TXT: Record<string, { title: (n: number) => string; text: string; go: string }> = {
   ru: { title: (n) => `Проекты PRIVE — ${n} ЖК`, text: 'Закрытые предложения премиум-класса с особыми условиями. Смотрите их в разделе PRIVE.', go: 'Перейти в PRIVE' },
   en: { title: (n) => `PRIVE projects — ${n}`, text: 'Exclusive premium offers on special terms. See them in the PRIVE section.', go: 'Go to PRIVE' },
@@ -51,8 +52,8 @@ const canonical = page > 1 ? `${base}page-${page}/` : base;
 // Два уровня плиток: города страны (всегда, текущий выделен — можно вернуться к выбору города) и районы выбранного города.
 const cityCounts = new Map<string, number>();
 const districtCounts = new Map<string, number>();
-for (const x of await getComplexes()) {
-  if (x.country !== cat.country || !isPublic(x)) continue;
+for (const x of projAll) {
+  if (x.country !== cat.country) continue;
   cityCounts.set(x.city, (cityCounts.get(x.city) ?? 0) + 1);
   if (cat.city && x.city === cat.city && x.district) districtCounts.set(x.district, (districtCounts.get(x.district) ?? 0) + 1);
 }

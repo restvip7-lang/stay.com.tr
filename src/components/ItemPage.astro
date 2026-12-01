@@ -28,6 +28,7 @@ import { sanitize } from '../lib/sanitize';
 import { site } from '../lib/site';
 import type { Robots } from '../lib/page';
 import { pickerLinkFor, PICKER_TEXT } from '../lib/pickers';
+import { NEW_PROJECT_WORD, PROJ_LABELS, areaRange, kindsText, roomsText } from '../lib/newProject';
 
 interface Props { x: Item; sold?: boolean; soldAt?: string | null }
 const { x, sold = false, soldAt = null } = Astro.props;
@@ -39,7 +40,10 @@ const g = geoOf(x);
 const city = cityBySlug(x.city)!;
 const district = x.district ? districtBySlug(x.city, x.district) : null;
 const place = [district?.name[lang], city.name[lang]].filter(Boolean).join(', ');
-const tw = TYPE_WORDS[lang][x.type];
+// Новостройка-проект adminer (как на stayproperty.com): «Новый проект», цена «от», планировки и площадь «от–до».
+const pj = x.proj ?? null;
+const tw = { ...TYPE_WORDS[lang][x.type], ...(pj ? { one: NEW_PROJECT_WORD[lang] } : {}) };
+const pjArea = pj ? areaRange(lang, pj, d.m2, d.from) : null;
 
 // Переводы описания: у квартир в проектах Stay описание только на русском.
 const details: Partial<Record<Lang, DetailL | null>> = {};
@@ -62,12 +66,12 @@ const fallbackHtml = !own && fallback?.html ? sanitize(fallback.html) : '';
 const descText = strip(own?.html || '', 300);
 // У проданного цены нет и в заголовке страницы («купить за …» не пишем).
 const meta = itemMeta(lang, sold ? { ...x, price: null } : x, g, descText || `${tw.one}${x.rooms ? ' ' + x.rooms : ''} ${place}.${sold ? '' : ' ' + moneyL(lang, x.price)}`);
-const altBase = `${tw.one}${x.rooms ? ` ${x.rooms}` : ''}${district ? ` — ${district.name[lang]}` : ''}${x.area ? `, ${numL(lang, x.area)} ${d.m2}` : ''}`;
+const altBase = pj ? `${tw.one}${pj.rooms.length ? ` ${roomsText(pj)}` : ''}${district ? ` — ${district.name[lang]}` : ''}${pjArea ? `, ${pjArea}` : ''}` : `${tw.one}${x.rooms ? ` ${x.rooms}` : ''}${district ? ` — ${district.name[lang]}` : ''}${x.area ? `, ${numL(lang, x.area)} ${d.m2}` : ''}`;
 
 // Проданный объект (Anuar 27.11.2026): вместо цены — «Объект продан», без цены за м² и переключателя валют.
-const price = sold ? d.soldPrice : x.price ? moneyL(lang, x.price) + (x.deal === 'rent' ? d.perMonth : '') : d.priceOnRequest;
+const price = sold ? d.soldPrice : x.price ? (pj ? d.from(moneyL(lang, x.price)) : moneyL(lang, x.price) + (x.deal === 'rent' ? d.perMonth : '')) : d.priceOnRequest;
 const ORIG_TEXT: Record<string, string> = { ru: 'Цена в валюте объекта:', en: 'Original price:', tr: 'Orijinal fiyat:', de: 'Originalpreis:', sr: 'Originalna cena:' };
-const perM2 = (own ?? fallback)?.pricePerSquare ?? (x.price && x.area && x.deal === 'sale' ? Math.round(x.price / x.area) : null);
+const perM2 = pj ? null : (own ?? fallback)?.pricePerSquare ?? (x.price && x.area && x.deal === 'sale' ? Math.round(x.price / x.area) : null);
 const isNew = x.features.includes('new');
 const complex = x.complex ? (await getComplexes()).find((c) => c.code === x.complex) ?? null : null;
 // Чипсы-фичи → ссылки на фича-лендинги района (если там ≥3 объектов, иначе города).
@@ -122,11 +126,19 @@ const isFlat = x.type === 'apartments' || x.type === 'penthouses' || x.type === 
 const floorsTotal = ex(/^(floors_total|floors_count|number_of_floors|building_floors|storeys)$/i);
 const land = ex(/land|plot|участ/i);
 const views = (own ?? fallback)?.view ?? [];
+const pl = PROJ_LABELS[lang] ?? PROJ_LABELS.ru;
 const facts: [string, string | null, string?][] = [
-  [ti.type, `${tw.one}${x.rooms ? ` ${x.rooms}` : ''}`],
-  [ti.rooms, x.rooms, x.rooms && bedSlug ? linkOf(bedSlug) : undefined],
-  [ti.area, x.area ? `${numL(lang, x.area)} ${d.m2}` : null],
-  ...(isFlat ? [
+  ...(pj ? [
+    [ti.type, tw.one],
+    [pl.kinds, kindsText(lang, pj) || null],
+    [pl.layouts, pj.rooms.length ? roomsText(pj) : null],
+    [ti.area, pjArea],
+  ] as [string, string | null][] : [
+    [ti.type, `${tw.one}${x.rooms ? ` ${x.rooms}` : ''}`],
+    [ti.rooms, x.rooms, x.rooms && bedSlug ? linkOf(bedSlug) : undefined],
+    [ti.area, x.area ? `${numL(lang, x.area)} ${d.m2}` : null],
+  ] as [string, string | null, string?][]),
+  ...(isFlat && !pj ? [
     [ti.floor, x.floor ? `${x.floor}${floorsTotal ? ` ${XT.floorOf} ${floorsTotal}` : ''}` : null],
     [XT.floorsTotal, !x.floor ? floorsTotal : null],
   ] as [string, string | null][] : []),
@@ -190,7 +202,7 @@ const ld = [
   }),
   ...(vld ? [vld] : []),
 ];
-const fav = { id: x.id, url: self, title: `${tw.one}${x.rooms ? ' ' + x.rooms : ''}`, image: thumbSrc(x.image), price, meta: place };
+const fav = { id: x.id, url: self, title: pj ? tw.one : `${tw.one}${x.rooms ? ' ' + x.rooms : ''}`, image: thumbSrc(x.image), price, meta: place };
 const ytId = video?.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/)?.[1] ?? null;
 const mapPoint = complex?.lat && complex?.lng ? { lat: complex.lat, lng: complex.lng } : city.lat && city.lng ? { lat: city.lat, lng: city.lng } : null;
 const ogImage = `/og/item/${x.deal}/${x.id}.jpg?lang=${lang}`;
@@ -213,7 +225,7 @@ const lessW = ({ ru: 'Свернуть', en: 'Show less', tr: 'Daha az göster',
             <div class="min-w-0">
               <h1 class="text-[21px] font-medium leading-[26px] tracking-[.2px] text-ink lg:text-[20px] lg:leading-[24px] lg:tracking-[.1px]">{meta.h1}</h1>
               <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] leading-[20px] text-soft">
-                {complex ? <a href={complexUrl(lang, complex)} class="font-medium text-ink hover:text-accent">{complex.title}</a> : <span class="font-medium text-ink">{tw.one}{x.rooms ? ` ${x.rooms}` : ''}</span>}
+                {complex ? <a href={complexUrl(lang, complex)} class="font-medium text-ink hover:text-accent">{complex.title}</a> : <span class="font-medium text-ink">{tw.one}{x.rooms && !pj ? ` ${x.rooms}` : ''}</span>}
                 <span aria-hidden="true">·</span><span>{place}</span>
               </p>
             </div>

@@ -13,6 +13,7 @@ import { FEATURE_LABEL, TYPE_WORDS } from '../lib/segments';
 import { moneyL, numL } from '../lib/format';
 import { t } from '../i18n/ui';
 import { LABEL_TEXT, LABEL_STYLE } from '../lib/objectsConfig';
+import { NEW_PROJECT_WORD, PROJ_LABELS, areaRange, kindsText, roomsText } from '../lib/newProject';
 
 /** project — карточка квартиры в каталоге STAY PROJECTS, по образцу mr-group (/flats/): цена сразу под заголовком, планировка,
  *  внизу «проект · блок · этаж», срок сдачи и район (метро у нас нет). */
@@ -24,13 +25,16 @@ const url = itemUrl(lang, x);
 const city = cityBySlug(x.city)!;
 const district = x.district ? districtBySlug(x.city, x.district) : null;
 const place = [district?.name[lang], city.name[lang]].filter(Boolean).join(', ');
-const title = `${TYPE_WORDS[lang][x.type].one}${x.rooms ? ` ${x.rooms}` : ''}`;
-const area = x.area ? `${numL(lang, x.area)} ${d.m2}` : '';
+// Новостройка-проект adminer (как на stayproperty.com): «Новый проект», площадь «от–до», цена «от», планировки и вид недвижимости строкой.
+const proj = x.proj ?? null;
+const title = proj ? NEW_PROJECT_WORD[lang] : `${TYPE_WORDS[lang][x.type].one}${x.rooms ? ` ${x.rooms}` : ''}`;
+const area = proj ? areaRange(lang, proj, d.m2, d.from) ?? '' : x.area ? `${numL(lang, x.area)} ${d.m2}` : '';
 // Проданный объект (Anuar 27.11.2026): вместо цены — «Объект продан».
 const sold = x.label === 'sold';
-const price = sold ? d.soldPrice : x.price ? moneyL(lang, x.price) + (x.deal === 'rent' ? d.perMonth : '') : d.priceOnRequest;
+const price = sold ? d.soldPrice : x.price ? (proj ? d.from(moneyL(lang, x.price)) : moneyL(lang, x.price) + (x.deal === 'rent' ? d.perMonth : '')) : d.priceOnRequest;
 const alt = `${title}${district ? ` — ${district.name[lang]}` : ''}${area ? `, ${area}` : ''} — ${d.photo} 1`;
-const perM2 = !sold && x.price && x.area && x.deal === 'sale' ? `${moneyL(lang, Math.round(x.price / x.area))} ${d.item.perM2}` : '';
+const perM2 = !proj && !sold && x.price && x.area && x.deal === 'sale' ? `${moneyL(lang, Math.round(x.price / x.area))} ${d.item.perM2}` : '';
+const projLine = proj ? [proj.rooms.length ? `${PROJ_LABELS[lang].layouts}: ${roomsText(proj)}` : '', kindsText(lang, proj)].filter(Boolean).join(' · ') : '';
 const fav = { id: x.id, url, title, image: thumbSrc(x.image), price, meta: place };
 // ID объекта на карточке (Anuar 26.11.2026): клиент пишет менеджеру «ID 4397», в админке он ищется так же. Выделяется кликом для копирования.
 const idText = `ID ${x.ref ?? x.id}`;
@@ -123,6 +127,7 @@ const pChips = x.features.filter((f) => !/bedroom|price-to|new|citizenship|resid
       <li><span class="badge">{x.deal === 'rent' ? d.rent : d.sale}</span></li>
       {chips.slice(0, 2).map((f) => <li><span class="badge">{FEATURE_LABEL[lang][f]}</span></li>)}
     </ul>
+    {projLine && <p class="mt-3 line-clamp-2 text-[13px] leading-[18px] text-soft">{projLine}</p>}
     <div class="mt-auto pt-4"><div class="border-t border-line pt-3">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">

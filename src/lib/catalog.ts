@@ -9,6 +9,7 @@ import { resolveGeo, countryBySlug, cityBySlug, districtBySlug, slugify, CITIES,
 import { getMarks, PROMO_LABELS, type Label, type Marks } from './objectsConfig';
 import { getHomeConfig } from './homeConfig';
 import { featuresOf, featureDef, featureAllowed, FEATURES, TYPES, DEALS, type Deal, type FeatureSlug, type TypeSlug } from './segments';
+import type { ProjInfo } from './newProject';
 
 export interface Item {
   id: string;
@@ -53,6 +54,8 @@ export interface Item {
   dbRes?: boolean;
   /** Продан по базе (relevance = sold). */
   dbSold?: boolean;
+  /** Новостройка-проект adminer: несколько планировок, цена «от», площадь «от–до» — показываем проектом (как на stayproperty.com). */
+  proj?: ProjInfo;
 }
 
 const TYPE_MAP: Record<string, TypeSlug> = {
@@ -88,8 +91,16 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
   const city = cityBySlug(geo.city)!;
   // Квартиры проектов: тип по полю базы; проекты вилл (VILLA_PROJECTS, отметка Anuar) — все лоты виллы.
   const villaProject = unit && !!x.projectCode && VILLA_SLUGS.has(slugify(String(x.projectCode)));
-  const type: TypeSlug = unit ? (villaProject || /вилл/i.test(x.objectType || '') ? 'villas' : /дуплекс/i.test(x.objectType || '') ? 'duplexes' : /пентхаус/i.test(x.objectType || '') ? 'penthouses' : 'apartments') : TYPE_MAP[x.propertyType] ?? typeByName(x.propertyType);
+  // Новостройка adminer: «Новые проекты» может стоять любым из типов; вид недвижимости — остальные типы (квартиры, дуплексы…).
+  const typesRaw: string[] = Array.isArray(x.propertyTypes) ? x.propertyTypes : x.propertyType ? [x.propertyType] : [];
+  const newProject = !unit && (!!x.newProject || typesRaw.some((t) => /new\s*project/i.test(t)));
+  const kinds = [...new Set(typesRaw.filter((t) => !/new\s*project|stayproperty/i.test(t)).map((t) => TYPE_MAP[t] ?? typeByName(t)))];
+  const type: TypeSlug = unit ? (villaProject || /вилл/i.test(x.objectType || '') ? 'villas' : /дуплекс/i.test(x.objectType || '') ? 'duplexes' : /пентхаус/i.test(x.objectType || '') ? 'penthouses' : 'apartments') : newProject && kinds.length ? kinds[0] : TYPE_MAP[x.propertyType] ?? typeByName(x.propertyType);
   const rooms = x.roomLabel ?? null;
+  const roomsAll: string[] = Array.isArray(x.roomLabels) && x.roomLabels.length ? x.roomLabels.map(String) : rooms ? [rooms] : [];
+  // Проектом показываем, если у новостройки несколько планировок, диапазон площади или цена «от»; одиночная квартира в новостройке остаётся квартирой.
+  const areaFrom = numOrNull(x.areaFrom), areaTo = numOrNull(x.areaTo);
+  const asProject = newProject && (roomsAll.length > 1 || !!areaFrom || !!areaTo || !!x.priceFrom);
   const it: Item = {
     id: unit ? `u${x.id}` : String(x.id),
     deal,
@@ -103,7 +114,7 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
     // Цены выше 100 млн € — ошибка ввода в Portfolio: показываем «Цена по запросу».
     price: (() => { const p = numOrNull(x.price); return p && p < 100_000_000 ? p : null; })(),
     ...(numOrNull(x.priceOriginal) && x.currency && x.currency !== 'EUR' ? { priceOrig: { value: numOrNull(x.priceOriginal)!, currency: String(x.currency) } } : {}),
-    area: numOrNull(x.totalArea),
+    area: numOrNull(x.totalArea) ?? (asProject ? areaFrom : null),
     sea: numOrNull(x.distanceToSea),
     // Этаж 0 — цокольный (в базе квартир проектов так записан нижний этаж).
     floor: x.floor != null && x.floor !== '' && Number.isFinite(Number(x.floor)) ? Math.round(Number(x.floor)) : null,
@@ -122,8 +133,9 @@ function toItem(x: RawListing, deal: Deal, unit = false, citizenship = false, fa
     ...(x.citizenshipOk ? { dbCit: true } : {}),
     ...(x.residenceOk ? { dbRes: true } : {}),
     ...(x.sold ? { dbSold: true } : {}),
+    ...(asProject ? { proj: { rooms: roomsAll, areaFrom: areaFrom ?? numOrNull(x.totalArea), areaTo, kinds: kinds.length ? kinds : [type], titles: x.titles && typeof x.titles === 'object' ? x.titles : {} } } : {}),
   };
-  it.features = featuresOf({ deal, country: it.country, type, rawType: it.rawType, title: it.titleRu, price: it.price, sea: it.sea, bedrooms: it.bedrooms, unit, citizenship });
+  it.features = featuresOf({ deal, country: it.country, type, rawType: it.rawType, title: it.titleRu, price: it.price, sea: it.sea, bedrooms: it.bedrooms, unit, citizenship, newProject });
   return it;
 }
 
@@ -314,6 +326,8 @@ export interface Complex {
   lng: number | null;
   rooms: string[];
   project: Project;
+  /** Новостройка-проект adminer в списке «Новостройки»: карточка ведёт на страницу объекта. */
+  item?: Item;
 }
 
 let cxMemo: { at: number; key: string; list: Complex[] } | null = null;
@@ -439,7 +453,21 @@ export async function readyYears(): Promise<Map<string, number | null>> {
 export function complexPath(c: Pick<Complex, 'country' | 'city' | 'district' | 'slug'>) {
   return [c.country, c.city, c.district, 'sale', 'complexes', c.slug].filter(Boolean).join('/');
 }
-export const complexUrl = (lang: Lang, c: Pick<Complex, 'country' | 'city' | 'district' | 'slug'>) => `/${lang}/${complexPath(c)}`;
+export const complexUrl = (lang: Lang, c: Pick<Complex, 'country' | 'city' | 'district' | 'slug'> & { item?: Item }) => (c.item ? itemUrl(lang, c.item) : `/${lang}/${complexPath(c)}`);
+
+/**
+ * Новостройки-проекты adminer для списка «Новостройки» в виде карточек ЖК (решение Anuar 01.12.2026: показывать проектами, как на stayproperty.com).
+ * Без проданных, PRIVE (они только в разделе PRIVE) и наших (наши — в STAY PROJECTS и через фильтр).
+ */
+export async function adminerProjects(): Promise<Complex[]> {
+  return (await getItems())
+    .filter((x) => x.proj && x.deal === 'sale' && x.label !== 'sold' && !x.isPrivate && !x.own)
+    .map((x) => ({
+      slug: `id${x.id}`, code: x.ref ?? x.id, title: x.titleRu, country: x.country, city: x.city, district: x.district,
+      priceFrom: x.price, priceTo: null, image: x.image, isPrivate: false, action: null, lat: null, lng: null,
+      rooms: x.proj!.rooms, project: null as unknown as Project, item: x,
+    }));
+}
 
 export async function complexByCode(code: string): Promise<Complex | null> {
   const s = String(code).replace(/_/g, '-').replace(/-+$/, '').toLowerCase();

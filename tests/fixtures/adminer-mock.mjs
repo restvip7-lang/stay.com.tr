@@ -10,6 +10,7 @@
  *  107 X107     без типа сделки (пропускается)
  *  108 X108     продажа, цена 0 (на сайте «по запросу»)
  *  110 X110     stay_com_tr = N (не для stay.com.tr, пропускается); у 101 stay_com_tr = Y, у остальных поля нет
+ *  111 P550     новостройка-проект: типы Apartment + New Project + Duplex, планировки 2+1/1+1/3+1, цена «от», площадь 55–175
  * state.price101 / state.down / state.extra / state.hide — меняются из теста.
  */
 import http from 'node:http';
@@ -20,18 +21,19 @@ const TAX = [
   { taxonomy_id: 16, slug: 'offer_type' },
 ];
 const TERMS = {
-  1: [{ term_id: 132, name: 'Finished Apartment' }, { term_id: 131, name: 'StayProperty Projects' }, { term_id: 135, name: 'Villa' }],
+  1: [{ term_id: 132, name: 'Finished Apartment' }, { term_id: 131, name: 'StayProperty Projects' }, { term_id: 135, name: 'Villa' },
+    { term_id: 133, name: 'New Project' }, { term_id: 139, name: 'Apartment' }, { term_id: 134, name: 'Duplex' }],
   2: [{ term_id: 10, name: 'Turkey', parent: 0 }, { term_id: 11, name: 'Alanya', parent: 10 }, { term_id: 12, name: 'Oba', parent: 11 }],
   3: [{ term_id: 60, name: 'Pool' }],
   4: [{ term_id: 40, name: 'Euro €' }, { term_id: 41, name: 'USD' }],
   14: [{ term_id: 188, name: 'Hot Offer' }, { term_id: 189, name: 'Best Seller' }, { term_id: 190, name: 'First line' }],
-  15: [{ term_id: 50, name: '2+1' }],
+  15: [{ term_id: 50, name: '2+1' }, { term_id: 51, name: '1+1' }, { term_id: 52, name: '3+1' }],
   16: [{ term_id: 216, name: 'For Sale' }, { term_id: 215, name: 'Long Term Rental' }],
 };
 
 export function startAdminerMock() {
   const state = { price101: 100000, down: false, extra: [], hide: [110] };
-  const ids = () => [101, 102, 103, 104, 105, 106, 107, 108, 110, ...state.extra];
+  const ids = () => [101, 102, 103, 104, 105, 106, 107, 108, 110, 111, ...state.extra];
   const obj = (id) => {
     const offer = id === 106 ? [{ term_id: 215 }] : id === 107 ? [] : [{ term_id: 216 }];
     const promo = id === 101 ? [{ term_id: 188 }] : id === 102 ? [{ term_id: 464 }] : [];
@@ -41,9 +43,10 @@ export function startAdminerMock() {
       post_modified_gmt: '2026-11-30 10:00:00',
       i18n: { ru: { title: `Квартира ${id}`, content: 'Описание' }, en: { title: `Apartment ${id}`, content: 'Text' } },
       object_meta: {
-        refno: [id === 101 ? 'RS 1' : id === 104 ? 'DP 001' : `X${id}`],
-        sales_cost: [String(id === 101 ? state.price101 : id === 108 ? 0 : id === 106 ? 900 : 150000)],
-        area_square: ['80'],
+        refno: [id === 101 ? 'RS 1' : id === 104 ? 'DP 001' : id === 111 ? 'P550' : `X${id}`],
+        sales_cost: [String(id === 101 ? state.price101 : id === 108 ? 0 : id === 106 ? 900 : id === 111 ? 145500 : 150000)],
+        area_square: [id === 111 ? '' : '80'],
+        ...(id === 111 ? { price_from: ['Y'], area_from: ['55'], area_to: ['175'] } : {}),
         distance_sea: ['300'],
         prive: [id === 102 ? 'Y' : 'N'],
         stay_object: ['N'],
@@ -55,8 +58,9 @@ export function startAdminerMock() {
         map: { lat: '36.5', lng: '32.0' },
       },
       object_terms: {
-        1: [{ term_id: id === 104 ? 131 : 132 }], 2: [{ term_id: 10 }, { term_id: 11 }, { term_id: 12 }], 3: [{ term_id: 60 }],
-        4: [{ term_id: id === 102 ? 41 : 40 }], 14: promo, 15: [{ term_id: 50 }], 16: offer,
+        1: id === 111 ? [{ term_id: 139 }, { term_id: 133 }, { term_id: 134 }] : [{ term_id: id === 104 ? 131 : 132 }],
+        2: [{ term_id: 10 }, { term_id: 11 }, { term_id: 12 }], 3: [{ term_id: 60 }],
+        4: [{ term_id: id === 102 ? 41 : 40 }], 14: promo, 15: id === 111 ? [{ term_id: 50 }, { term_id: 51 }, { term_id: 52 }] : [{ term_id: 50 }], 16: offer,
       },
     };
   };

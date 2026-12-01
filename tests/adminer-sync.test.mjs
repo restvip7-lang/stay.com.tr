@@ -34,7 +34,7 @@ test('полная загрузка: продажа, аренда, ЖК отде
   const sale = await read('sale.json');
   const rental = await read('rental.json');
   const meta = await read('meta.json');
-  assert.deepEqual(sale.map((c) => c.objectCode).sort(), ['RS1', 'X102', 'X103', 'X108']);
+  assert.deepEqual(sale.map((c) => c.objectCode).sort(), ['P550', 'RS1', 'X102', 'X103', 'X108']);
   assert.deepEqual(rental.map((c) => c.objectCode), ['X106']);
   assert.equal(meta.projects, 1, 'ЖК (P000/DP) — в projects.json, не в каталоге');
   assert.equal(meta.skipped['не опубликован'], 1);
@@ -58,6 +58,19 @@ test('цена, валюта, отметки базы и акции', async () =
   assert.deepEqual(c.RS1.promo, ['hot']);
   assert.deepEqual(c.X102.promo, ['bestseller']);
   assert.equal(c.X108.price, 0);
+});
+
+test('новостройка-проект: все типы, все планировки, цена «от», площадь «от–до»', async () => {
+  const p = (await byRef()).P550;
+  assert.equal(p.newProject, true, 'тип «Новые проекты» вторым — всё равно новостройка');
+  assert.deepEqual(p.propertyTypes, ['Apartment', 'New Project', 'Duplex']);
+  assert.deepEqual(p.roomLabels, ['1+1', '2+1', '3+1'], 'планировки по возрастанию');
+  assert.equal(p.priceFrom, true);
+  assert.equal(p.areaFrom, 55);
+  assert.equal(p.areaTo, 175);
+  assert.equal(p.price, 145500);
+  assert.equal(p.titles.ru, 'Квартира 111');
+  assert.equal((await byRef()).RS1.newProject, undefined, 'обычная квартира — не проект');
 });
 
 test('фото: миниатюра adminer превращается в крупное /photo/', async () => {
