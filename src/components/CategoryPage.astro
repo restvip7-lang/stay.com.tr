@@ -19,7 +19,7 @@ import Icon from './Icon.astro';
 import { t } from '../i18n/ui';
 import {
   catUrl, itemUrl, itemsOf, filtered, parseFilters, hasFilters, noFilters, stats, INDEX_MIN, PER_PAGE, SORTS,
-  featureCounts, typeCounts, childGeo, neighbours, countOf, getComplexes, adminerProjects, matchComplex, ownInfo, complexUrl, type Cat, type Item,
+  featureCounts, typeCounts, childGeo, neighbours, countOf, getComplexes, newBuildList, matchComplex, ownInfo, complexUrl, type Cat, type Item,
 } from '../lib/catalog';
 import { cityBySlug, districtBySlug, countryBySlug } from '../lib/geo';
 import { catMeta, catText, catFaq, geoOf, geoIn, geoName, complexesMeta } from '../lib/seo';
@@ -143,7 +143,7 @@ const priceRows = (await Promise.all(types.map(async ([ty]) => ({ ty, s: stats(a
 
 // Комплексы гео (для хаба и для текста).
 // «Новостройки» гео — новостройки-проекты adminer (как в списке ComplexesPage).
-const complexes = (await adminerProjects()).filter((x) => matchComplex(x, cat));
+const complexes = (await newBuildList()).filter((x) => matchComplex(x, cat));
 const cxMeta = complexes.length ? complexesMeta(lang, g, complexes.length, Math.min(...complexes.map((x) => x.priceFrom ?? Infinity).filter(Number.isFinite)) || null) : null;
 
 // SEO-текст, FAQ — только на первой странице.

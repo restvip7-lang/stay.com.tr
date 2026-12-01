@@ -469,6 +469,17 @@ export async function adminerProjects(): Promise<Complex[]> {
     }));
 }
 
+/**
+ * Список «Новостройки»: новостройки-проекты adminer по цене. Пока их нет (сайт ещё на Portfolio, превью Vercel
+ * или новая версия выложена, а полной загрузки adminer после неё ещё не было) — прежний список ЖК, чтобы раздел не пустел.
+ */
+export async function newBuildList(): Promise<Complex[]> {
+  const pr = await adminerProjects();
+  if (pr.length) return pr.sort((a, b) => (a.priceFrom ?? Infinity) - (b.priceFrom ?? Infinity));
+  return (await getComplexes()).filter(isPublicComplex)
+    .sort((a, b) => Number(isOurComplex(b)) - Number(isOurComplex(a)) || (a.priceFrom ?? Infinity) - (b.priceFrom ?? Infinity));
+}
+
 export async function complexByCode(code: string): Promise<Complex | null> {
   const s = String(code).replace(/_/g, '-').replace(/-+$/, '').toLowerCase();
   return (await getComplexes()).find((c) => c.code === code || slugify(c.code) === s || c.slug === s) ?? null;

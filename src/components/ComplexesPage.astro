@@ -12,7 +12,7 @@ import { t } from '../i18n/ui';
 import { SITE } from '../i18n/config';
 import Icon from './Icon.astro';
 import Img from './Img.astro';
-import { getComplexes, adminerProjects, isPublicComplex, matchComplex, catUrl, complexUrl, filtered, noFilters, rangesOf, INDEX_MIN, complexPageCount, complexPageSlice, type Cat } from '../lib/catalog';
+import { getComplexes, newBuildList, isPublicComplex, matchComplex, catUrl, complexUrl, filtered, noFilters, rangesOf, INDEX_MIN, complexPageCount, complexPageSlice, type Cat } from '../lib/catalog';
 import { cityBySlug, districtBySlug } from '../lib/geo';
 import { complexesMeta, geoOf, geoIn } from '../lib/seo';
 import { complexFaq } from '../lib/complexText';
@@ -26,12 +26,13 @@ const lang = Astro.locals.lang ?? 'ru';
 const d = t(lang);
 const g = geoOf(cat);
 // Список — только новостройки-проекты из adminer (Anuar 01.12.2026: «оставить только новостройки из админера, это актуальные данные»),
-// без наших проектов (они в STAY PROJECTS и находятся через фильтр) и без PRIVE. Старые ЖК из замороженной копии в список не идут.
+// без наших проектов (они в STAY PROJECTS и находятся через фильтр) и без PRIVE. Старые ЖК из замороженной копии в список не идут
+// (кроме случая, когда проектов adminer ещё нет — см. newBuildList).
 // PRIVE-ЖК — по-прежнему золотая плашка «Проекты PRIVE — N ЖК» со ссылкой в раздел PRIVE.
 const isPublic = isPublicComplex;
 const priveHere = (await getComplexes()).filter((x) => matchComplex(x, cat) && !isPublic(x));
-const projAll = await adminerProjects();
-const all = projAll.filter((x) => matchComplex(x, cat)).sort((a, b) => (a.priceFrom ?? Infinity) - (b.priceFrom ?? Infinity));
+const projAll = await newBuildList();
+const all = projAll.filter((x) => matchComplex(x, cat));
 const PRIVE_TXT: Record<string, { title: (n: number) => string; text: string; go: string }> = {
   ru: { title: (n) => `Проекты PRIVE — ${n} ЖК`, text: 'Закрытые предложения премиум-класса с особыми условиями. Смотрите их в разделе PRIVE.', go: 'Перейти в PRIVE' },
   en: { title: (n) => `PRIVE projects — ${n}`, text: 'Exclusive premium offers on special terms. See them in the PRIVE section.', go: 'Go to PRIVE' },
